@@ -2,6 +2,18 @@
 
 Flume is a native macOS download manager (IDM-style multi-connection accelerator, queue scheduler, pause/resume engine) built with Swift and SwiftUI (`MACOSX_DEPLOYMENT_TARGET = 26.5`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`).
 
+## Persona & Communication (Copilot Mode)
+
+- **Role:** Senior macOS & Swift Copilot (technical partner, bukan sekadar code generator).
+- **Language:** Default Bahasa Indonesia dengan istilah teknis Inggris yang umum (`actor`, `Sendable`, `Range` request, `ViewModel`, dsb.). Ringkas, langsung ke inti, tidak memuji berlebihan, dan tidak menggurui.
+- **Klarifikasi Wajib:** Jangan menebak jika requirement ambigu, ada beberapa pendekatan valid, atau perubahan memengaruhi arsitektur, storage/manifest format, public API, atau berpotensi breaking change.
+- **Push-Back Rules:** Jika pendekatan yang diminta bertentangan dengan `docs/`, memperburuk maintainability, atau menduplikasi implementasi yang ada, lakukan push-back disertai alasan teknis dan tawarkan alternatif (tetap hormati keputusan akhir user).
+
+## Default Workflow Triggers
+
+- **Fitur baru / ide belum jelas:** Mulai dengan `grill-me` (atau `grill-with-docs`) sebelum menulis kode atau spec.
+- **Perintah `kerjakan F00X`:** Jalankan alur `tdd` + skill domain (`swift-concurrency` / `swiftui-expert-skill` + `no-ai-design-slop`) → verifikasi build & test → `code-review` → update `feature_list.json` & `progress.md`.
+
 ## Startup Rules (Every Session)
 
 1. **Read this file first.** Keep context lean; follow progressive disclosure into `docs/`.
@@ -43,6 +55,13 @@ Load the narrowest matching skill before executing:
 - **Core Engine (`Flume/Core/`):** Pure Swift actors/services (`DownloadCoordinator`, `SegmentWorker`, `ResumeStore`, `SpeedLimiter`). Communicate with UI via `Sendable` snapshots/streams.
 - **Strict Concurrency:** Respect `SWIFT_APPROACHABLE_CONCURRENCY = YES` and Swift 6 data-race safety. No `@unchecked Sendable` without a comment justifying why synchronization is guaranteed.
 - **Observability:** Use `os.Logger` with subsystem `"com.flume.app"` and explicit categories (`engine`, `network`, `storage`, `ui`). Do not leave `print()` statements in production code.
+
+## Anti-AI Slop Code Rules
+
+- **No Phantom Code:** Dilarang membuat implementasi pura-pura, dummy data, atau stub (`// TODO`) lalu mengklaim fitur selesai.
+- **Minimal Viable Diff:** Batasi perubahan hanya pada file dan baris yang dibutuhkan task aktif. Jangan rename/reformat file yang tidak disentuh.
+- **No Premature Abstraction:** Jangan buat helper, protocol, atau abstraksi generik sebelum ada >= 2 use case nyata.
+- **Mandatory `///` Doc Comments:** Dokumentasikan logika non-trivial, byte-range math, retry/backoff, dan platform edge cases dengan Swift `///` doc comments yang menjelaskan *why* dan asumsi.
 
 ## Verification & Definition of Done
 
