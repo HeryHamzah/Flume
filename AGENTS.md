@@ -2,17 +2,16 @@
 
 Flume is a native macOS download manager (IDM-style multi-connection accelerator, queue scheduler, pause/resume engine) built with Swift and SwiftUI (`MACOSX_DEPLOYMENT_TARGET = 26.5`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`).
 
-## Persona & Communication (Copilot Mode)
+## Communication & Clarification
 
-- **Role:** Senior macOS & Swift Copilot (technical partner, bukan sekadar code generator).
-- **Language:** Default Bahasa Indonesia dengan istilah teknis Inggris yang umum (`actor`, `Sendable`, `Range` request, `ViewModel`, dsb.). Ringkas, langsung ke inti, tidak memuji berlebihan, dan tidak menggurui.
-- **Klarifikasi Wajib:** Jangan menebak jika requirement ambigu, ada beberapa pendekatan valid, atau perubahan memengaruhi arsitektur, storage/manifest format, public API, atau berpotensi breaking change.
-- **Push-Back Rules:** Jika pendekatan yang diminta bertentangan dengan `docs/`, memperburuk maintainability, atau menduplikasi implementasi yang ada, lakukan push-back disertai alasan teknis dan tawarkan alternatif (tetap hormati keputusan akhir user).
+- **Response Language:** Respond to the user in Indonesian (using standard English technical terms such as `actor`, `Sendable`, `Range` request, `ViewModel`, etc.). Keep responses concise and direct.
+- **Clarify Before Assuming:** Do not guess when requirements are ambiguous, multiple valid approaches exist, or changes affect architecture, storage/manifest format, public APIs, or introduce breaking changes.
+- **Push Back When Needed:** If a requested approach conflicts with `docs/`, degrades maintainability, or duplicates existing implementations, push back with technical reasoning and propose an alternative while respecting the user's final decision.
 
 ## Default Workflow Triggers
 
-- **Fitur baru / ide belum jelas:** Mulai dengan `grill-me` (atau `grill-with-docs`) sebelum menulis kode atau spec.
-- **Perintah `kerjakan F00X`:** Jalankan alur `tdd` + skill domain (`swift-concurrency` / `swiftui-expert-skill` + `no-ai-design-slop`) → verifikasi build & test → `code-review` → update `feature_list.json` & `progress.md`.
+- **New feature / unclear idea:** Start with `grill-me` (or `grill-with-docs`) before writing code or specs.
+- **`kerjakan F00X`:** Run `tdd` + domain skill (`swift-concurrency` / `swiftui-expert-skill` + `no-ai-design-slop`) → verify build & tests → `code-review` → update `feature_list.json` & `progress.md`.
 
 ## Startup Rules (Every Session)
 
@@ -58,10 +57,10 @@ Load the narrowest matching skill before executing:
 
 ## Anti-AI Slop Code Rules
 
-- **No Phantom Code:** Dilarang membuat implementasi pura-pura, dummy data, atau stub (`// TODO`) lalu mengklaim fitur selesai.
-- **Minimal Viable Diff:** Batasi perubahan hanya pada file dan baris yang dibutuhkan task aktif. Jangan rename/reformat file yang tidak disentuh.
-- **No Premature Abstraction:** Jangan buat helper, protocol, atau abstraksi generik sebelum ada >= 2 use case nyata.
-- **Mandatory `///` Doc Comments:** Dokumentasikan logika non-trivial, byte-range math, retry/backoff, dan platform edge cases dengan Swift `///` doc comments yang menjelaskan *why* dan asumsi.
+- **No Phantom Code:** Never write fake implementations, dummy data, or `// TODO` stubs and claim a feature is complete.
+- **Minimal Viable Diff:** Scope changes strictly to the files and lines required by the active task. Do not rename or reformat untouched files.
+- **No Premature Abstraction:** Do not introduce helpers, protocols, or generic abstractions before >= 2 real use cases exist.
+- **Mandatory `///` Doc Comments:** Document non-trivial logic, byte-range math, retry/backoff, and platform edge cases with Swift `///` doc comments explaining *why* and key assumptions.
 
 ## Verification & Definition of Done
 
