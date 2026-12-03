@@ -1,0 +1,25 @@
+{
+  "harness-session": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./hooks/session-context.sh",
+        "timeout": 5
+      }
+    ]
+  },
+  "safety-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/safety-guard.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

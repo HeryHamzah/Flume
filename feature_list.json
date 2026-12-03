@@ -1,0 +1,110 @@
+{
+  "project": "Flume",
+  "schema_version": 1,
+  "features": [
+    {
+      "id": "F001",
+      "category": "reliability",
+      "title": "Deterministic Local Mock HTTP Test Harness",
+      "description": "Implement local mock HTTP server/protocol in FlumeTests/Harness supporting 206 Partial Content Range requests, non-range 200 fallback, ETag validation, mid-stream drops, and latency injection.",
+      "acceptance_criteria": [
+        "Mock server serves seeded deterministic byte payloads",
+        "Supports Range: bytes=start-end with 206 responses and Content-Range",
+        "Simulates connection drops, ETag changes, and throttling"
+      ],
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "F002",
+      "category": "core",
+      "title": "Domain Models, Logging & Atomic Resume Store",
+      "description": "Create Sendable DownloadItem/SegmentState models, os.Logger helpers (com.flume.app), and crash-safe atomic manifest persistence (.flumepart/manifest.json).",
+      "acceptance_criteria": [
+        "All cross-actor models conform to Sendable",
+        "Atomic manifest write/read round-trips without partial corruption",
+        "Unit tests verify manifest persistence and collision-safe filename resolution"
+      ],
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "F003",
+      "category": "core",
+      "title": "HTTP Probe & Multi-Segment Download Engine",
+      "description": "Implement DownloadCoordinator actor and SegmentWorker supporting capability probing, multi-connection range splitting, single-stream fallback, and byte-exact file assembly.",
+      "acceptance_criteria": [
+        "Range-capable files split into N concurrent segments and assemble byte-identically (SHA-256 verified)",
+        "Non-range URLs fall back cleanly to single-stream download",
+        "Pause and resume preserves completed byte offsets and verifies ETag/Last-Modified"
+      ],
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "F004",
+      "category": "core",
+      "title": "Queue Scheduler, Retries & Speed Limiter",
+      "description": "Implement max-concurrent download queue scheduling, exponential backoff retry on transient errors, and token-bucket bandwidth throttling.",
+      "acceptance_criteria": [
+        "Concurrent active downloads respect configured limit",
+        "Transient failures retry with backoff and surface fatal errors cleanly",
+        "Global/per-download speed limits cap throughput in mock harness tests"
+      ],
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "F005",
+      "category": "ui",
+      "title": "Native macOS Main Window (NavigationSplitView + Table + Inspector)",
+      "description": "Build primary macOS window following docs/DESIGN.md and anti-AI-slop rules: sidebar filters/categories, sortable download Table with monospacedDigit metrics, toolbar actions, and segment Inspector.",
+      "acceptance_criteria": [
+        "NavigationSplitView with status/category sidebar and native Table",
+        "Inspector shows per-segment progress, speed, ETA, URL, and SHA-256",
+        "Keyboard shortcuts (Cmd+N, Space, Cmd+I, Delete) work and pass audit-ai-design-slop"
+      ],
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "F006",
+      "category": "ui",
+      "title": "Add Download Sheet, Drag-and-Drop & Category Routing",
+      "description": "Add URL entry sheet with probe preview (filename, size, resumability), drag-and-drop URL support, and automatic category folder routing.",
+      "acceptance_criteria": [
+        "Cmd+N opens Add URL sheet and validates HTTP/HTTPS URLs",
+        "Drag-and-drop URL onto window pre-fills Add Download flow",
+        "Extensions automatically map to Archives, Disk Images, Documents, Media, or Other"
+      ],
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "F007",
+      "category": "ui",
+      "title": "MenuBarExtra & Native Settings Scene",
+      "description": "Implement MenuBarExtra active transfer popover and Settings scene (Cmd+,) for default folder, max connections, speed limits, and notifications.",
+      "acceptance_criteria": [
+        "MenuBarExtra displays active transfers, aggregate speed, and Pause/Resume All",
+        "Settings scene persists preferences via AppStorage/UserDefaults",
+        "Security-scoped destination folder selection works cleanly"
+      ],
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "F008",
+      "category": "integration",
+      "title": "Finder Reveal, Notifications & Checksum Verification",
+      "description": "Wire NSWorkspace Reveal in Finder, native completion notifications, and on-demand SHA-256 verification.",
+      "acceptance_criteria": [
+        "Completed downloads can be revealed in Finder",
+        "Optional SHA-256 comparison flags match/mismatch clearly",
+        "Full FlumeTests and FlumeUITests smoke suite passes"
+      ],
+      "passes": false,
+      "evidence": ""
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+# Xcode & macOS
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+build/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcarchive
+
+# Swift Package Manager
+.build/
+.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+
+# Graphify local knowledge graph (rebuilt automatically on git commit)
+graphify-out/
+
+# Local logs & caches
+*.log
+.agents/.cache/

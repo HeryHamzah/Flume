@@ -1,0 +1,5 @@
+# Exclude agent skill bundles, hooks, and Xcode asset/project metadata from Graphify AST extraction
+.agents/
+skills-lock.json
+*.xcassets/
+*.xcodeproj/
