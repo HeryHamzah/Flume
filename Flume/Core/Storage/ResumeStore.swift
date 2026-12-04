@@ -1,0 +1,156 @@
+import Foundation
+import OSLog
+
+/// Crash-safe resume manifest stored inside `<stagingRoot>/<downloadID>.flumepart/manifest.json`.
+nonisolated struct ResumeManifest: Sendable, Codable, Equatable {
+    var version: Int
+    let downloadID: UUID
+    let sourceURL: URL
+    var filename: String
+    var totalBytes: Int64?
+    var etag: String?
+    var lastModified: String?
+    var supportsRanges: Bool
+    var segments: [SegmentState]
+    var updatedAt: Date
+
+    init(
+        version: Int = 1,
+        downloadID: UUID,
+        sourceURL: URL,
+        filename: String,
+        totalBytes: Int64? = nil,
+        etag: String? = nil,
+        lastModified: String? = nil,
+        supportsRanges: Bool,
+        segments: [SegmentState],
+        updatedAt: Date = Date()
+    ) {
+        self.version = version
+        self.downloadID = downloadID
+        self.sourceURL = sourceURL
+        self.filename = filename
+        self.totalBytes = totalBytes
+        self.etag = etag
+        self.lastModified = lastModified
+        self.supportsRanges = supportsRanges
+        self.segments = segments
+        self.updatedAt = updatedAt
+    }
+}
+
+nonisolated enum ResumeStoreError: Error, Sendable, Equatable {
+    case manifestNotFound(UUID)
+    case corruptedManifest(UUID)
+}
+
+/// Manages staging directories, atomic `manifest.json` persistence, and collision-safe filenames.
+actor ResumeStore {
+    let stagingRoot: URL
+    private let fileManager: FileManager
+    private let encoder: JSONEncoder
+    private let decoder: JSONDecoder
+
+    init(stagingRoot: URL, fileManager: FileManager = .default) {
+        self.stagingRoot = stagingRoot
+        self.fileManager = fileManager
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        self.encoder = encoder
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        self.decoder = decoder
+    }
+
+    func stagingDirectory(for downloadID: UUID) -> URL {
+        stagingRoot.appending(path: "\(downloadID.uuidString).flumepart", directoryHint: .isDirectory)
+    }
+
+    func manifestURL(for downloadID: UUID) -> URL {
+        stagingDirectory(for: downloadID).appending(path: "manifest.json")
+    }
+
+    func segmentFileURL(for downloadID: UUID, segmentID: Int) -> URL {
+        stagingDirectory(for: downloadID).appending(path: "segment-\(segmentID).part")
+    }
+
+    /// Atomically persists `manifest.json` by writing to `manifest.json.tmp`, flushing to disk,
+    /// and replacing the target file so a crash mid-write never leaves a truncated manifest.
+    func saveManifest(_ manifest: ResumeManifest) throws {
+        let dir = stagingDirectory(for: manifest.downloadID)
+        try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let targetURL = manifestURL(for: manifest.downloadID)
+        let tempURL = dir.appending(path: "manifest.json.tmp")
+        let data = try encoder.encode(manifest)
+
+        if fileManager.fileExists(atPath: tempURL.path) {
+            try fileManager.removeItem(at: tempURL)
+        }
+        try data.write(to: tempURL, options: [])
+
+        // Ensure data reaches durable storage before atomic directory entry swap.
+        let handle = try FileHandle(forWritingTo: tempURL)
+        do {
+            try handle.synchronize()
+            try handle.close()
+        } catch {
+            try? handle.close()
+            throw error
+        }
+
+        if fileManager.fileExists(atPath: targetURL.path) {
+            _ = try fileManager.replaceItemAt(targetURL, withItemAt: tempURL)
+        } else {
+            try fileManager.moveItem(at: tempURL, to: targetURL)
+        }
+
+        FlumeLog.storage.debug("Saved resume manifest for \(manifest.downloadID.uuidString, privacy: .public)")
+    }
+
+    func loadManifest(for downloadID: UUID) throws -> ResumeManifest {
+        let url = manifestURL(for: downloadID)
+        guard fileManager.fileExists(atPath: url.path) else {
+            throw ResumeStoreError.manifestNotFound(downloadID)
+        }
+        let data = try Data(contentsOf: url)
+        do {
+            return try decoder.decode(ResumeManifest.self, from: data)
+        } catch {
+            FlumeLog.storage.error("Corrupted manifest for \(downloadID.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            throw ResumeStoreError.corruptedManifest(downloadID)
+        }
+    }
+
+    func deleteStaging(for downloadID: UUID) throws {
+        let dir = stagingDirectory(for: downloadID)
+        guard fileManager.fileExists(atPath: dir.path) else { return }
+        try fileManager.removeItem(at: dir)
+    }
+
+    /// Returns a collision-free destination URL in `directory` by appending ` (N)` before the extension.
+    func resolveUniqueDestination(in directory: URL, filename: String) -> URL {
+        let sanitized = filename.isEmpty ? "download" : filename
+        let candidate = directory.appending(path: sanitized)
+        if !fileManager.fileExists(atPath: candidate.path) {
+            return candidate
+        }
+
+        let nsName = sanitized as NSString
+        let ext = nsName.pathExtension
+        let stem = ext.isEmpty ? sanitized : nsName.deletingPathExtension
+
+        var counter = 1
+        while true {
+            let nextName = ext.isEmpty ? "\(stem) (\(counter))" : "\(stem) (\(counter)).\(ext)"
+            let nextURL = directory.appending(path: nextName)
+            if !fileManager.fileExists(atPath: nextURL.path) {
+                return nextURL
+            }
+            counter += 1
+        }
+    }
+}

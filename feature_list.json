@@ -12,8 +12,8 @@
         "Supports Range: bytes=start-end with 206 responses and Content-Range",
         "Simulates connection drops, ETag changes, and throttling"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "FlumeTests/Harness/MockHTTPServer.swift + MockHTTPServerTests.swift (5/5 tests passing via scripts/init.sh)"
     },
     {
       "id": "F002",
@@ -25,8 +25,8 @@
         "Atomic manifest write/read round-trips without partial corruption",
         "Unit tests verify manifest persistence and collision-safe filename resolution"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Flume/Core/Models/DownloadModels.swift, Flume/Shared/Logging/FlumeLog.swift, Flume/Core/Storage/ResumeStore.swift + ResumeStoreTests (4/4 tests passing via scripts/init.sh)"
     },
     {
       "id": "F003",
@@ -38,8 +38,8 @@
         "Non-range URLs fall back cleanly to single-stream download",
         "Pause and resume preserves completed byte offsets and verifies ETag/Last-Modified"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Flume/Core/Network/HTTPProbe.swift, Flume/Core/Engine/SegmentWorker.swift, Flume/Core/Engine/DownloadCoordinator.swift + DownloadEngineTests (4/4 tests passing via scripts/init.sh)"
     },
     {
       "id": "F004",
@@ -51,8 +51,8 @@
         "Transient failures retry with backoff and surface fatal errors cleanly",
         "Global/per-download speed limits cap throughput in mock harness tests"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Flume/Core/Network/RetryPolicy.swift, Flume/Core/Engine/SpeedLimiter.swift, Flume/Core/Engine/DownloadCoordinator.swift + SchedulerAndLimiterTests (3/3 tests passing via scripts/init.sh)"
     },
     {
       "id": "F005",
@@ -64,8 +64,8 @@
         "Inspector shows per-segment progress, speed, ETA, URL, and SHA-256",
         "Keyboard shortcuts (Cmd+N, Space, Cmd+I, Delete) work and pass audit-ai-design-slop"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Flume/App/AppState.swift, Flume/Shared/Formatting/DownloadFormatters.swift, Flume/Features/MainWindow/{MainWindowView,DownloadTableView}.swift, Flume/Features/Inspector/DownloadInspectorView.swift + FormattingAndStateTests (2/2 tests passing via scripts/init.sh)"
     },
     {
       "id": "F006",
@@ -77,8 +77,8 @@
         "Drag-and-drop URL onto window pre-fills Add Download flow",
         "Extensions automatically map to Archives, Disk Images, Documents, Media, or Other"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Flume/Core/Storage/CategoryRouter.swift, Flume/Features/AddDownload/AddDownloadSheet.swift, Flume/Features/MainWindow/MainWindowView.swift + CategoryRouterTests (2/2 tests passing via scripts/init.sh)"
     },
     {
       "id": "F007",
@@ -90,8 +90,8 @@
         "Settings scene persists preferences via AppStorage/UserDefaults",
         "Security-scoped destination folder selection works cleanly"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Flume/Core/Storage/SettingsStore.swift, Flume/Features/MenuBar/MenuBarExtraView.swift, Flume/Features/Settings/SettingsView.swift, Flume/FlumeApp.swift + SettingsStoreTests (2/2 tests passing via scripts/init.sh)"
     },
     {
       "id": "F008",
@@ -103,8 +103,8 @@
         "Optional SHA-256 comparison flags match/mismatch clearly",
         "Full FlumeTests and FlumeUITests smoke suite passes"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Flume/Core/Storage/ChecksumVerifier.swift, Flume/Shared/Notifications/CompletionNotifier.swift, AppState/Inspector/Table Reveal in Finder + ChecksumVerifierTests (24/24 FlumeTests passing via scripts/init.sh) + FlumeUITests/testMainWindowAndAddSheetSmoke passing"
     }
   ]
 }

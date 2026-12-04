@@ -11,3 +11,60 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 - Created WalkingLabs-inspired harness: `AGENTS.md`, `docs/{PRODUCT,ARCHITECTURE,DESIGN,RELIABILITY}.md`, `feature_list.json`, `scripts/init.sh`, `.agents/hooks.json`, and `.gitignore`.
 - Configured always-on Graphify (`.agents/rules/graphify.md`, `AGENTS.md`, `graphify-out/` gitignored, git post-commit rebuild hook).
 - **Next:** Start `F001` (Deterministic Local Mock HTTP Test Harness) and `F002` (Models, Logging & Atomic Resume Store) using `tdd` + `swift-concurrency`.
+
+## 2026-12-04 — F001: Deterministic Local Mock HTTP Test Harness
+- Implemented `MockHTTPServer` (`Network.NWListener` on `127.0.0.1:0`), `MockRoute`, and `MockPayload` in `FlumeTests/Harness/MockHTTPServer.swift`.
+- Supports deterministic seeded byte payloads with SHA-256 verification, `206 Partial Content` `Range` requests, `200 OK` non-range fallback, `302` redirects, `Content-Disposition` filename headers, `ETag` mutation, mid-stream TCP drops, and per-chunk latency injection.
+- Enabled `ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES` (Debug & Release) and `ENABLE_INCOMING_NETWORK_CONNECTIONS = YES` (Debug only) in `Flume.xcodeproj/project.pbxproj` so `Flume.app` and `FlumeTests` can run local `NWListener` & `URLSession` tests inside App Sandbox.
+- **Verification:** `bash scripts/init.sh` (Debug build + 6/6 `FlumeTests` passing).
+- **Next:** Start `F002` (Domain Models, Logging & Atomic Resume Store).
+
+## 2026-12-04 — F002: Domain Models, Logging & Atomic Resume Store
+- Added `FlumeLog` (`os.Logger` with subsystem `"com.flume.app"` and categories `engine`, `network`, `storage`, `ui`) in `Flume/Shared/Logging/FlumeLog.swift`.
+- Added `nonisolated` `Sendable` domain models (`DownloadStatus`, `DownloadCategory`, `SegmentState`, `DownloadItem`) in `Flume/Core/Models/DownloadModels.swift`.
+- Implemented `ResumeManifest`, `ResumeStoreError`, and `actor ResumeStore` in `Flume/Core/Storage/ResumeStore.swift` with atomic `manifest.json.tmp` + `fsync` + `replaceItemAt` persistence and collision-safe destination resolution (`name (1).ext`).
+- **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 10/10 `FlumeTests` passing).
+- **Next:** Start `F003` (HTTP Probe & Multi-Segment Download Engine).
+
+## 2026-12-04 — F003: HTTP Probe & Multi-Segment Download Engine
+- Implemented `HTTPProber` (`HEAD` with `GET Range: bytes=0-0` fallback on 405/501, `Content-Disposition` filename extraction, `Accept-Ranges`, `ETag`, `Last-Modified`) in `Flume/Core/Network/HTTPProbe.swift`.
+- Implemented `SegmentPlanner` & `SegmentWorker` (`URLSession.bytes(for:)`, 32 KB buffered writes, truncation-safe resume offsets, single-stream fallback) in `Flume/Core/Engine/SegmentWorker.swift`.
+- Implemented `actor DownloadCoordinator` (probing, `TaskGroup` multi-segment transfers, throttled `AsyncStream` snapshots, pause/resume with ETag/Last-Modified validation, SHA-256 assembly) in `Flume/Core/Engine/DownloadCoordinator.swift`.
+- **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 14/14 `FlumeTests` passing).
+- **Next:** Start `F004` (Queue Scheduler, Retries & Speed Limiter).
+
+## 2026-12-04 — F004: Queue Scheduler, Retries & Speed Limiter
+- Implemented `RetryPolicy` (exponential backoff for transient `URLError`, `429`, `5xx`; immediate failure for fatal `4xx`) in `Flume/Core/Network/RetryPolicy.swift`.
+- Implemented `actor SpeedLimiter` (token-bucket throttling with 32 KB max burst cap) in `Flume/Core/Engine/SpeedLimiter.swift`.
+- Integrated `maxConcurrentDownloads` queue scheduling, retry loops, global/per-download `SpeedLimiter` enforcement, and EWMA `bytesPerSecond` tracking into `DownloadCoordinator` & `SegmentWorker`.
+- **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 17/17 `FlumeTests` passing).
+- **Next:** Start `F005` (Native macOS Main Window: `NavigationSplitView` + `Table` + Inspector).
+
+## 2026-12-04 — F005: Native macOS Main Window (`NavigationSplitView` + `Table` + Inspector)
+- Added `DownloadFormatters` (`Flume/Shared/Formatting/DownloadFormatters.swift`) and `@MainActor @Observable AppState` (`Flume/App/AppState.swift`) consuming `DownloadCoordinator.snapshotStream()`.
+- Built native macOS `MainWindowView` (`NavigationSplitView`, sidebar status/category filters with `.badge(...)`, `.searchable` toolbar, `Cmd+N`, `Cmd+I`), sortable `DownloadTableView` (`.monospacedDigit()` metrics, `Space` pause/resume, `Delete` removal, context menu), and `DownloadInspectorView` (segment map, live metrics, URL, `ETag`, `SHA-256`).
+- Added `remove(ids:)`, `clearCompleted()`, `pauseAll()`, and `resumeAll()` to `DownloadCoordinator`.
+- **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 19/19 `FlumeTests` passing); checked against `docs/DESIGN.md` and `no-ai-design-slop`.
+- **Next:** Start `F006` (Add Download Sheet, Drag-and-Drop & Category Routing).
+
+## 2026-12-04 — F006: Add Download Sheet, Drag-and-Drop & Category Routing
+- Added `CategoryRouter` (`Flume/Core/Storage/CategoryRouter.swift`) for strict HTTP/HTTPS URL validation and automatic subfolder routing (`Archives`, `Disk Images`, `Documents`, `Media`, `Other`).
+- Built `AddDownloadSheet` (`Flume/Features/AddDownload/AddDownloadSheet.swift`) with live debounced `HTTPProber` preview (resolved filename, byte size, `206` resumability), editable filename, category override picker, and destination path preview.
+- Added `.dropDestination(for: URL.self)` onto `MainWindowView` to pre-fill and open `AddDownloadSheet` on URL drag-and-drop.
+- **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 21/21 `FlumeTests` passing).
+- **Next:** Start `F007` (`MenuBarExtra` & Native `Settings` Scene).
+
+## 2026-12-04 — F007: `MenuBarExtra` & Native `Settings` Scene
+- Added `SettingsStore` (`Flume/Core/Storage/SettingsStore.swift`) persisting preferences in `UserDefaults` and managing security-scoped destination folder bookmarks (`ENABLE_USER_SELECTED_FILES = readwrite` in `project.pbxproj`).
+- Built `MenuBarExtraView` (`Flume/Features/MenuBar/MenuBarExtraView.swift`) displaying active transfer count, aggregate speed (`.monospacedDigit()`), per-transfer progress, `Pause All` / `Resume All`, `Add URL`, and `Open Window`.
+- Built native `SettingsView` (`Flume/Features/Settings/SettingsView.swift`) with `General`, `Connections`, and `Network` tabs (`Cmd+,`) wired into `FlumeApp.swift` and `AppState`.
+- **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 23/23 `FlumeTests` passing).
+- **Next:** Start `F008` (Finder Reveal, Notifications & Checksum Verification).
+
+## 2026-12-04 — F008: Finder Reveal, Notifications & Checksum Verification
+- Added `ChecksumVerifier` (`Flume/Core/Storage/ChecksumVerifier.swift`) for streaming SHA-256 computation and match/mismatch/invalid-format comparison.
+- Added `CompletionNotifier` (`Flume/Shared/Notifications/CompletionNotifier.swift`) using `UNUserNotificationCenter` when `notifyOnCompletion` is enabled.
+- Wired `NSWorkspace.shared.activateFileViewerSelecting` ("Reveal in Finder") into `AppState`, `DownloadTableView` context menu, and `DownloadInspectorView`, plus on-demand SHA-256 verification UI in `DownloadInspectorView`.
+- Updated `FlumeUITests/FlumeUITests.swift` with `testMainWindowAndAddSheetSmoke()`.
+- **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 24/24 `FlumeTests` passing) and `FlumeUITests/testMainWindowAndAddSheetSmoke` passing.
+- **Status:** All 8/8 features (`F001`–`F008`) complete!

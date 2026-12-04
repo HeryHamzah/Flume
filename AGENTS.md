@@ -7,6 +7,7 @@ Flume is a native macOS download manager (IDM-style multi-connection accelerator
 - **Response Language:** Respond to the user in Indonesian (using standard English technical terms such as `actor`, `Sendable`, `Range` request, `ViewModel`, etc.). Keep responses concise and direct.
 - **Clarify Before Assuming:** Do not guess when requirements are ambiguous, multiple valid approaches exist, or changes affect architecture, storage/manifest format, public APIs, or introduce breaking changes.
 - **Push Back When Needed:** If a requested approach conflicts with `docs/`, degrades maintainability, or duplicates existing implementations, push back with technical reasoning and propose an alternative while respecting the user's final decision.
+- **No Unsolicited Git Commit/Push:** Never run `git commit` or `git push` unless explicitly instructed by the user.
 
 ## Default Workflow Triggers
 

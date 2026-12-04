@@ -23,14 +23,18 @@ final class FlumeUITests: XCTestCase {
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    func testMainWindowAndAddSheetSmoke() throws {
         let app = XCUIApplication()
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+
+        // Open Add Download sheet via Cmd+N and verify URL field & Cancel button exist.
+        app.typeKey("n", modifierFlags: .command)
+        let cancelButton = app.sheets.buttons["Cancel"]
+        XCTAssertTrue(cancelButton.waitForExistence(timeout: 3))
+        cancelButton.click()
     }
 
     @MainActor

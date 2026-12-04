@@ -1,24 +1,13 @@
-//
-//  ContentView.swift
-//  Flume
-//
-//  Created by Hery H on 03/12/26.
-//
-
 import SwiftUI
 
 struct ContentView: View {
+    @Bindable var appState: AppState
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
+        MainWindowView(appState: appState)
     }
 }
 
 #Preview {
-    ContentView()
+    ContentView(appState: AppState())
 }
