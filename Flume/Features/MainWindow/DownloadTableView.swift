@@ -5,12 +5,13 @@ struct DownloadTableView: View {
     @Bindable var appState: AppState
 
     var body: some View {
+        let items = appState.filteredDownloads
         Group {
-            if appState.filteredDownloads.isEmpty {
+            if items.isEmpty {
                 emptyState
             } else {
                 Table(
-                    appState.filteredDownloads,
+                    items,
                     selection: $appState.selectedIDs,
                     sortOrder: $appState.sortOrder
                 ) {
@@ -82,7 +83,7 @@ struct DownloadTableView: View {
                     appState.togglePauseResumeSelected()
                 }
                 .onDeleteCommand {
-                    appState.removeSelected()
+                    appState.requestDeleteSelected()
                 }
                 .onKeyPress(.space) {
                     appState.togglePauseResumeSelected()
@@ -113,16 +114,15 @@ struct DownloadTableView: View {
     @ViewBuilder
     private func contextMenu(for ids: Set<UUID>) -> some View {
         let targets = appState.downloads.filter { ids.contains($0.id) }
-        if targets.contains(where: { $0.status.isActive || $0.status == .queued }) {
+        if targets.contains(where: { $0.status.isPausable }) {
             Button("Pause") {
-                for item in targets where item.status.isActive || item.status == .queued {
-                    appState.pause(id: item.id)
-                }
+                let pausableIDs = Set(targets.filter(\.status.isPausable).map(\.id))
+                appState.requestPause(ids: pausableIDs)
             }
         }
-        if targets.contains(where: { $0.status == .paused }) {
+        if targets.contains(where: { $0.status.isResumable }) {
             Button("Resume") {
-                for item in targets where item.status == .paused {
+                for item in targets where item.status.isResumable {
                     appState.resume(id: item.id)
                 }
             }
@@ -139,7 +139,7 @@ struct DownloadTableView: View {
         }
         Divider()
         Button("Delete", role: .destructive) {
-            appState.remove(ids: ids)
+            appState.requestDelete(ids: ids)
         }
     }
 

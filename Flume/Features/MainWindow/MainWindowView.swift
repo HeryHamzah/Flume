@@ -33,10 +33,18 @@ struct MainWindowView: View {
                 Button {
                     appState.togglePauseResumeSelected()
                 } label: {
-                    Label("Pause / Resume", systemImage: "playpause")
+                    Label(pauseResumeTitle, systemImage: pauseResumeIcon)
+                }
+                .disabled(!appState.canPauseSelected && !appState.canResumeSelected)
+                .help(pauseResumeHelp)
+
+                Button {
+                    appState.requestDeleteSelected()
+                } label: {
+                    Label("Delete", systemImage: "trash")
                 }
                 .disabled(appState.selectedIDs.isEmpty)
-                .help("Pause or Resume Selected (Space)")
+                .help("Delete Selected (⌫)")
 
                 Button {
                     appState.clearCompleted()
@@ -58,6 +66,34 @@ struct MainWindowView: View {
         .sheet(isPresented: $appState.isAddSheetPresented) {
             AddDownloadSheet(appState: appState)
         }
+        .confirmationDialog(
+            deleteConfirmationTitle,
+            isPresented: $appState.isDeleteConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                appState.confirmDelete()
+            }
+            Button("Cancel", role: .cancel) {
+                appState.cancelDelete()
+            }
+        } message: {
+            Text("This removes the selected item(s) from Flume and deletes any incomplete staging data. Completed files on disk are kept.")
+        }
+        .confirmationDialog(
+            nonResumablePauseTitle,
+            isPresented: $appState.isNonResumablePauseConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Pause Anyway", role: .destructive) {
+                appState.confirmNonResumablePause()
+            }
+            Button("Keep Downloading", role: .cancel) {
+                appState.cancelNonResumablePause()
+            }
+        } message: {
+            Text("This server does not support resuming. If you pause now, resuming later will restart from 0%, and the link may expire if left paused for too long.")
+        }
         .dropDestination(for: URL.self) { urls, _ in
             guard let firstValid = urls.first(where: { CategoryRouter.validateHTTPURL($0.absoluteString) != nil }) else {
                 return false
@@ -76,6 +112,40 @@ struct MainWindowView: View {
             }
         }
         .frame(minWidth: 820, minHeight: 520)
+    }
+
+    private var nonResumablePauseTitle: String {
+        let count = appState.pendingNonResumablePauseIDs.count
+        if count == 1,
+           let id = appState.pendingNonResumablePauseIDs.first,
+           let item = appState.downloads.first(where: { $0.id == id })
+        {
+            return "Pause \"\(item.filename)\"?"
+        }
+        return "Pause \(count) non-resumable downloads?"
+    }
+
+    private var deleteConfirmationTitle: String {
+        let count = appState.pendingDeleteIDs.count
+        if count == 1,
+           let id = appState.pendingDeleteIDs.first,
+           let item = appState.downloads.first(where: { $0.id == id })
+        {
+            return "Delete \"\(item.filename)\"?"
+        }
+        return "Delete \(count) downloads?"
+    }
+
+    private var pauseResumeTitle: String {
+        appState.canPauseSelected ? "Pause" : "Resume"
+    }
+
+    private var pauseResumeIcon: String {
+        appState.canPauseSelected ? "pause.fill" : "play.fill"
+    }
+
+    private var pauseResumeHelp: String {
+        appState.canPauseSelected ? "Pause Selected (Space)" : "Resume Selected (Space)"
     }
 
     private var sidebar: some View {

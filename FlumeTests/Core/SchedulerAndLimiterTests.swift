@@ -19,7 +19,8 @@ struct SchedulerAndLimiterTests {
                     data: payload,
                     supportsRanges: false,
                     chunkDelay: .milliseconds(30),
-                    chunkSize: 16 * 1024
+                    chunkSize: 16 * 1024,
+                    explicitAcceptRangesNone: true
                 )
             )
         }

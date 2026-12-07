@@ -226,4 +226,119 @@ struct DownloadEngineTests {
         let diskData = try Data(contentsOf: destDir.appending(path: completed.filename))
         #expect(MockPayload.sha256Hex(of: diskData) == newSHA256)
     }
+
+    @Test("Failed download persists progress and resumes cleanly when connection recovers")
+    func failedDownloadResumesCleanly() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 128 * 1024, seed: 404)
+        let expectedSHA256 = MockPayload.sha256Hex(of: payload)
+        await server.register(
+            path: "/flaky.bin",
+            route: MockRoute(
+                data: payload,
+                etag: "\"flaky-etag\"",
+                supportsRanges: true,
+                dropAfterBytes: 48 * 1024,
+                chunkDelay: .milliseconds(5),
+                chunkSize: 16 * 1024
+            )
+        )
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appending(path: "flume-f003-failed-resume-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let destDir = tempRoot.appending(path: "Downloads", directoryHint: .isDirectory)
+        let stagingDir = tempRoot.appending(path: "Staging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = ResumeStore(stagingRoot: stagingDir)
+        let coordinator = DownloadCoordinator(
+            resumeStore: store,
+            defaultConnections: 2,
+            minimumSegmentSize: 16 * 1024,
+            retryPolicy: RetryPolicy(maxRetries: 0, baseDelay: .milliseconds(1), maxDelay: .milliseconds(5))
+        )
+
+        let id = await coordinator.enqueue(
+            url: baseURL.appending(path: "flaky.bin"),
+            destinationDirectory: destDir
+        )
+
+        do {
+            _ = try await coordinator.waitForCompletion(id: id)
+            Issue.record("Expected download to fail when server drops mid-stream")
+        } catch {
+            // Expected failure
+        }
+
+        let failedItem = await coordinator.item(for: id)
+        let failed = try #require(failedItem)
+        if case .failed = failed.status {
+            // Expected failed state
+        } else {
+            Issue.record("Expected failed status, got \(String(describing: failed.status))")
+        }
+        #expect(failed.downloadedBytes > 0)
+        #expect(failed.downloadedBytes < Int64(payload.count))
+
+        // Restore healthy server route and resume the failed download.
+        await server.register(
+            path: "/flaky.bin",
+            route: MockRoute(data: payload, etag: "\"flaky-etag\"", supportsRanges: true)
+        )
+        await coordinator.resume(id: id)
+        let completed = try await coordinator.waitForCompletion(id: id)
+
+        #expect(completed.status == .completed)
+        #expect(completed.sha256 == expectedSHA256)
+        let diskData = try Data(contentsOf: destDir.appending(path: completed.filename))
+        #expect(MockPayload.sha256Hex(of: diskData) == expectedSHA256)
+    }
+
+    @Test("Probe falls back to GET Range when HEAD omits Accept-Ranges, but skips when disabled or explicitly none")
+    func selectiveRangeGetFallbackProbe() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 64 * 1024, seed: 606)
+        await server.register(
+            path: "/silent-head.bin",
+            route: MockRoute(data: payload, supportsRanges: true, omitAcceptRangesOnHead: true)
+        )
+        await server.register(
+            path: "/explicit-none.bin",
+            route: MockRoute(data: payload, supportsRanges: false, explicitAcceptRangesNone: true)
+        )
+
+        let prober = HTTPProber()
+
+        // Preview mode (allowRangeGetFallback: false) uses HEAD only (1 request).
+        let previewResult = try await prober.probe(
+            url: baseURL.appending(path: "silent-head.bin"),
+            allowRangeGetFallback: false
+        )
+        #expect(previewResult.acceptsRanges == false)
+        #expect(await server.requestCount(for: "/silent-head.bin") == 1)
+
+        // Download mode (allowRangeGetFallback: true) detects 206 via GET Range: bytes=0-0.
+        let fullResult = try await prober.probe(
+            url: baseURL.appending(path: "silent-head.bin"),
+            allowRangeGetFallback: true
+        )
+        #expect(fullResult.acceptsRanges == true)
+        #expect(fullResult.contentLength == Int64(payload.count))
+        #expect(await server.requestCount(for: "/silent-head.bin") == 3)
+
+        // Explicit Accept-Ranges: none does not trigger GET Range fallback (only 1 HEAD request).
+        let noneResult = try await prober.probe(
+            url: baseURL.appending(path: "explicit-none.bin"),
+            allowRangeGetFallback: true
+        )
+        #expect(noneResult.acceptsRanges == false)
+        #expect(await server.requestCount(for: "/explicit-none.bin") == 1)
+    }
 }

@@ -68,3 +68,23 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 - Updated `FlumeUITests/FlumeUITests.swift` with `testMainWindowAndAddSheetSmoke()`.
 - **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 24/24 `FlumeTests` passing) and `FlumeUITests/testMainWindowAndAddSheetSmoke` passing.
 - **Status:** All 8/8 features (`F001`–`F008`) complete!
+
+## 2026-12-07 — Fix Failed Download Resume, Adaptive Pause/Resume Icon & Backlog F009
+- Fixed `DownloadCoordinator.resume(id:)` to allow resuming `.failed` downloads, persisted partial manifest on failure in `runDownload`, and updated `launchTask` to transition status to `.probing` immediately.
+- Added `DownloadStatus.isPausable` and `DownloadStatus.isResumable` in `DownloadModels.swift` and wired them across `AppState`, `DownloadTableView` context menu, and `MenuBarExtraView`.
+- Updated `MainWindowView` toolbar button to dynamically display `Pause` (`pause.fill`) or `Resume` (`play.fill`) based on selection state and disable when neither action applies.
+- Added `F009` ("Browser Integration & Video Grabber", `passes: false`) to `feature_list.json`.
+- **Verification:** `bash scripts/init.sh` (Debug build + 25/25 `FlumeTests` passing, including `DownloadEngineTests/failedDownloadResumesCleanly()`).
+- **Next:** `F009` — Browser Integration & Video Grabber (when requested).
+
+## 2026-12-07 — Persistent Download History & Startup Restore
+- Added `actor HistoryStore` (`Flume/Core/Storage/HistoryStore.swift`) for crash-safe atomic persistence of `[DownloadItem]` at `Application Support/Flume/history.json`.
+- Added `ResumeStore.loadAllManifests()` (`Flume/Core/Storage/ResumeStore.swift`) and `DownloadCoordinator.restorePersistedState(fallbackDestinationDirectory:)` (`Flume/Core/Engine/DownloadCoordinator.swift`) to reload completed, paused, and failed downloads on startup, normalize interrupted in-flight transfers to `.paused`, and reconcile partial byte progress from `.flumepart/manifest.json`.
+- Wired `HistoryStore` and startup restoration into `AppState.init` (`Flume/App/AppState.swift`), seeding `notifiedCompletedIDs` before observing so previously completed items do not re-trigger notifications.
+- **Verification:** `bash scripts/init.sh` (Debug build + 28/28 `FlumeTests` passing, including `HistoryStoreTests`).
+
+## 2026-12-07 — Sandbox Downloads Entitlement, MacBook Default Downloads & Per-Item Bookmark
+- Enabled `ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER = readwrite` (Debug & Release) in `Flume.xcodeproj/project.pbxproj`.
+- Added `SettingsStore.defaultMacDownloadsDirectory()` (resolving `/Users/<username>/Downloads` via `getpwuid`) and `clearDestinationBookmark()` in `Flume/Core/Storage/SettingsStore.swift`, plus `Reset` button in `SettingsView`.
+- Added `destinationBookmarkData: Data?` on `DownloadItem` (`Flume/Core/Models/DownloadModels.swift`), persisted in `AppState.addDownload`, and scoped during `DownloadCoordinator.assembleAndFinalize(id:)`.
+- **Verification:** `bash scripts/init.sh` (Debug build + 30/30 `FlumeTests` passing, including `SettingsStoreTests/defaultMacDownloadsDirectoryResolvesDownloads()`).

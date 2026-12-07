@@ -49,5 +49,15 @@ struct SettingsStoreTests {
         let reloaded = SettingsStore(defaults: defaults)
         let resolved = reloaded.resolveDestinationURL()
         #expect(resolved?.standardizedFileURL == tempDir.standardizedFileURL)
+
+        reloaded.clearDestinationBookmark()
+        #expect(reloaded.resolveDestinationURL() == nil)
+    }
+
+    @Test("Default MacBook Downloads directory resolves to user's Downloads folder")
+    func defaultMacDownloadsDirectoryResolvesDownloads() {
+        let downloadsURL = SettingsStore.defaultMacDownloadsDirectory()
+        #expect(downloadsURL.lastPathComponent == "Downloads")
+        #expect(!downloadsURL.path(percentEncoded: false).contains("/Library/Containers/"))
     }
 }

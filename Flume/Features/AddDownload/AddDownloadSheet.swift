@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Sheet for entering a download URL, inspecting remote probe metadata, and routing by category.
@@ -9,6 +10,7 @@ struct AddDownloadSheet: View {
     @State private var filenameText: String = ""
     @State private var selectedCategory: DownloadCategory = .other
     @State private var hasManualCategoryOverride = false
+    @State private var customDestinationDirectory: URL?
     @State private var probeResult: HTTPProbeResult?
     @State private var probeError: String?
     @State private var isProbing = false
@@ -58,11 +60,23 @@ struct AddDownloadSheet: View {
                     Toggle("Route to category subfolder", isOn: $appState.routeDownloadsByCategory)
 
                     LabeledContent("Destination") {
-                        Text(destinationPreviewURL.path(percentEncoded: false))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.head)
+                        HStack(spacing: 8) {
+                            Text(destinationPreviewURL.path(percentEncoded: false))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.head)
+
+                            Button("Choose…", action: chooseDestinationFolder)
+                                .controlSize(.small)
+
+                            if customDestinationDirectory != nil {
+                                Button("Reset") {
+                                    customDestinationDirectory = nil
+                                }
+                                .controlSize(.small)
+                            }
+                        }
                     }
 
                     if isProbing {
@@ -136,9 +150,23 @@ struct AddDownloadSheet: View {
     private var destinationPreviewURL: URL {
         CategoryRouter.destinationDirectory(
             for: selectedCategory,
-            baseDirectory: appState.defaultDestinationDirectory,
+            baseDirectory: customDestinationDirectory ?? appState.defaultDestinationDirectory,
             routeByCategory: appState.routeDownloadsByCategory
         )
+    }
+
+    private func chooseDestinationFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = customDestinationDirectory ?? appState.defaultDestinationDirectory
+        panel.prompt = "Select"
+
+        if panel.runModal() == .OK, let url = panel.url {
+            customDestinationDirectory = url
+        }
     }
 
     private func syncFilenameAndCategoryFromURL() {
@@ -181,7 +209,7 @@ struct AddDownloadSheet: View {
         isProbing = true
         probeError = nil
         do {
-            let result = try await HTTPProber().probe(url: url)
+            let result = try await HTTPProber().probe(url: url, allowRangeGetFallback: false)
             guard !Task.isCancelled else { return }
             probeResult = result
             filenameText = result.filename
@@ -203,6 +231,7 @@ struct AddDownloadSheet: View {
         let trimmedName = filenameText.trimmingCharacters(in: .whitespacesAndNewlines)
         appState.addDownload(
             url: url,
+            destinationDirectory: customDestinationDirectory,
             filename: trimmedName.isEmpty ? nil : trimmedName,
             categoryOverride: selectedCategory
         )

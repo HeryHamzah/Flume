@@ -5,6 +5,7 @@ import OSLog
 /// Coordinates download lifecycle, probing, multi-segment execution, pause/resume, and assembly.
 actor DownloadCoordinator {
     private let resumeStore: ResumeStore
+    private let historyStore: HistoryStore?
     private let prober: HTTPProber
     private let session: URLSession
     private var defaultConnections: Int
@@ -26,6 +27,7 @@ actor DownloadCoordinator {
 
     init(
         resumeStore: ResumeStore,
+        historyStore: HistoryStore? = nil,
         session: URLSession = .shared,
         defaultConnections: Int = 4,
         minimumSegmentSize: Int64 = 256 * 1024,
@@ -33,6 +35,7 @@ actor DownloadCoordinator {
         retryPolicy: RetryPolicy = RetryPolicy()
     ) {
         self.resumeStore = resumeStore
+        self.historyStore = historyStore
         self.prober = HTTPProber(session: session)
         self.session = session
         self.defaultConnections = max(1, defaultConnections)
@@ -64,6 +67,70 @@ actor DownloadCoordinator {
         }
     }
 
+    /// Restores persisted download history and reconciles any in-progress staging manifests
+    /// so paused, failed, and completed downloads survive app restarts.
+    func restorePersistedState(fallbackDestinationDirectory: URL? = nil) async {
+        var restoredByID: [UUID: DownloadItem] = [:]
+
+        if let historyStore {
+            do {
+                let loaded = try await historyStore.load()
+                for var item in loaded {
+                    item.bytesPerSecond = 0
+                    if item.status.isActive || item.status == .queued {
+                        item.status = .paused
+                    }
+                    restoredByID[item.id] = item
+                }
+            } catch {
+                FlumeLog.storage.error("Failed to load download history: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+
+        let manifests = await resumeStore.loadAllManifests()
+        let defaultDest = fallbackDestinationDirectory
+            ?? SettingsStore.defaultMacDownloadsDirectory()
+
+        for manifest in manifests {
+            let manifestDownloaded = manifest.segments.reduce(Int64(0)) { $0 + $1.downloadedBytes }
+            if var existing = restoredByID[manifest.downloadID] {
+                if existing.status != .completed && manifestDownloaded >= existing.downloadedBytes {
+                    existing.filename = manifest.filename
+                    existing.totalBytes = manifest.totalBytes
+                    existing.etag = manifest.etag
+                    existing.lastModified = manifest.lastModified
+                    existing.supportsRanges = manifest.supportsRanges
+                    existing.segments = manifest.segments
+                    existing.downloadedBytes = manifestDownloaded
+                    restoredByID[manifest.downloadID] = existing
+                }
+            } else {
+                let item = DownloadItem(
+                    id: manifest.downloadID,
+                    url: manifest.sourceURL,
+                    destinationDirectory: defaultDest,
+                    filename: manifest.filename,
+                    totalBytes: manifest.totalBytes,
+                    downloadedBytes: manifestDownloaded,
+                    bytesPerSecond: 0,
+                    status: .paused,
+                    etag: manifest.etag,
+                    lastModified: manifest.lastModified,
+                    supportsRanges: manifest.supportsRanges,
+                    segments: manifest.segments,
+                    createdAt: manifest.updatedAt
+                )
+                restoredByID[manifest.downloadID] = item
+            }
+        }
+
+        for (id, item) in restoredByID where items[id] == nil {
+            items[id] = item
+        }
+        queueOrder = items.values.sorted { $0.createdAt < $1.createdAt }.map(\.id)
+        emitSnapshots(force: true)
+    }
+
     func snapshotStream() -> AsyncStream<[DownloadItem]> {
         let token = UUID()
         return AsyncStream { continuation in
@@ -88,6 +155,7 @@ actor DownloadCoordinator {
         url: URL,
         destinationDirectory: URL,
         filename: String? = nil,
+        destinationBookmarkData: Data? = nil,
         startImmediately: Bool = true
     ) -> UUID {
         let resolvedName = filename ?? HTTPProber.extractFilename(contentDisposition: nil, url: url)
@@ -95,11 +163,13 @@ actor DownloadCoordinator {
             url: url,
             destinationDirectory: destinationDirectory,
             filename: resolvedName,
-            status: .queued
+            status: .queued,
+            destinationBookmarkData: destinationBookmarkData
         )
         items[item.id] = item
         queueOrder.append(item.id)
         emitSnapshots(force: true)
+        Task { await self.persistHistory() }
 
         if startImmediately {
             scheduleNextIfPossible()
@@ -125,6 +195,11 @@ actor DownloadCoordinator {
     }
 
     private func launchTask(for id: UUID, isResume: Bool) {
+        if var current = items[id] {
+            current.status = .probing
+            items[id] = current
+            emitSnapshots(force: true)
+        }
         let task = Task { [weak self] in
             guard let self else { return }
             await self.runDownload(id: id, isResume: isResume)
@@ -157,6 +232,7 @@ actor DownloadCoordinator {
             latest.bytesPerSecond = 0
             items[id] = latest
             try? await persistManifest(for: latest)
+            await persistHistory()
             emitSnapshots(force: true)
             FlumeLog.engine.info("Paused download \(id.uuidString, privacy: .public) at \(latest.downloadedBytes) bytes")
         }
@@ -165,7 +241,7 @@ actor DownloadCoordinator {
 
     func resume(id: UUID) {
         guard activeTasks[id] == nil, let item = items[id] else { return }
-        guard item.status == .paused || item.status == .queued else { return }
+        guard item.status.isResumable || item.status == .queued else { return }
 
         if activeTasks.count < maxConcurrentDownloads {
             launchTask(for: id, isResume: true)
@@ -192,6 +268,7 @@ actor DownloadCoordinator {
             queueOrder.removeAll { $0 == id }
             try? await resumeStore.deleteStaging(for: id)
         }
+        await persistHistory()
         emitSnapshots(force: true)
         scheduleNextIfPossible()
     }
@@ -202,6 +279,7 @@ actor DownloadCoordinator {
             items.removeValue(forKey: id)
             queueOrder.removeAll { $0 == id }
         }
+        Task { await self.persistHistory() }
         emitSnapshots(force: true)
     }
 
@@ -213,8 +291,8 @@ actor DownloadCoordinator {
     }
 
     func resumeAll() {
-        let pausedIDs = queueOrder.filter { items[$0]?.status == .paused }
-        for id in pausedIDs {
+        let resumableIDs = queueOrder.filter { items[$0]?.status.isResumable == true }
+        for id in resumableIDs {
             resume(id: id)
         }
     }
@@ -290,6 +368,7 @@ actor DownloadCoordinator {
             current.status = .downloading
             items[id] = current
             try await persistManifest(for: current)
+            await persistHistory()
             emitSnapshots(force: true)
 
             try await executeSegments(for: id, resolvedURL: probe.resolvedURL)
@@ -303,6 +382,8 @@ actor DownloadCoordinator {
                 failed.status = .failed(error.localizedDescription)
                 failed.bytesPerSecond = 0
                 items[id] = failed
+                try? await persistManifest(for: failed)
+                await persistHistory()
                 emitSnapshots(force: true)
             }
             FlumeLog.engine.error("Download \(id.uuidString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
@@ -411,6 +492,7 @@ actor DownloadCoordinator {
         item.segments[idx].isCompleted = true
         items[downloadID] = item
         try? await persistManifest(for: item)
+        await persistHistory()
         emitSnapshots(force: false)
     }
 
@@ -452,6 +534,21 @@ actor DownloadCoordinator {
         }
 
         let sha256Hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+
+        var accessedSecurityScopeURL: URL?
+        if let bookmarkData = item.destinationBookmarkData {
+            var isStale = false
+            if let scopedURL = try? URL(
+                resolvingBookmarkData: bookmarkData,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ), scopedURL.startAccessingSecurityScopedResource() {
+                accessedSecurityScopeURL = scopedURL
+            }
+        }
+        defer { accessedSecurityScopeURL?.stopAccessingSecurityScopedResource() }
+
         try fm.createDirectory(at: item.destinationDirectory, withIntermediateDirectories: true)
         let finalURL = await resumeStore.resolveUniqueDestination(in: item.destinationDirectory, filename: item.filename)
         try fm.moveItem(at: assembledTempURL, to: finalURL)
@@ -462,6 +559,7 @@ actor DownloadCoordinator {
         item.sha256 = sha256Hex
         item.bytesPerSecond = 0
         items[id] = item
+        await persistHistory()
         emitSnapshots(force: true)
 
         FlumeLog.engine.info("Completed download \(id.uuidString, privacy: .public) -> \(finalURL.lastPathComponent, privacy: .public)")
@@ -481,6 +579,16 @@ actor DownloadCoordinator {
         return manifest.etag == nil && probe.etag == nil
     }
 
+    private func persistHistory() async {
+        guard let historyStore else { return }
+        let snapshot = orderedItems()
+        do {
+            try await historyStore.save(snapshot)
+        } catch {
+            FlumeLog.storage.error("Failed to save download history: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     private func persistManifest(for item: DownloadItem) async throws {
         let manifest = ResumeManifest(
             downloadID: item.id,
@@ -497,7 +605,7 @@ actor DownloadCoordinator {
 
     private func emitSnapshots(force: Bool) {
         let now = ContinuousClock.now
-        if !force && lastSnapshotEmit.duration(to: now) < .milliseconds(100) {
+        if !force && lastSnapshotEmit.duration(to: now) < .milliseconds(300) {
             return
         }
         lastSnapshotEmit = now

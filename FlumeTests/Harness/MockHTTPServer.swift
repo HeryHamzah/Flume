@@ -49,6 +49,8 @@ struct MockRoute: Sendable {
     var chunkSize: Int
     /// Optional status codes returned for the first N requests before serving normal responses.
     var transientStatusSequence: [Int]
+    var omitAcceptRangesOnHead: Bool
+    var explicitAcceptRangesNone: Bool
 
     init(
         data: Data = Data(),
@@ -59,7 +61,9 @@ struct MockRoute: Sendable {
         dropAfterBytes: Int? = nil,
         chunkDelay: Duration? = nil,
         chunkSize: Int = 16_384,
-        transientStatusSequence: [Int] = []
+        transientStatusSequence: [Int] = [],
+        omitAcceptRangesOnHead: Bool = false,
+        explicitAcceptRangesNone: Bool = false
     ) {
         self.data = data
         self.etag = etag
@@ -70,6 +74,8 @@ struct MockRoute: Sendable {
         self.chunkDelay = chunkDelay
         self.chunkSize = max(1, chunkSize)
         self.transientStatusSequence = transientStatusSequence
+        self.omitAcceptRangesOnHead = omitAcceptRangesOnHead
+        self.explicitAcceptRangesNone = explicitAcceptRangesNone
     }
 }
 
@@ -223,7 +229,9 @@ actor MockHTTPServer {
         var responseBody = request.method == "HEAD" ? Data() : route.data
         var extraHeaders: [String] = []
 
-        if route.supportsRanges {
+        if route.explicitAcceptRangesNone {
+            extraHeaders.append("Accept-Ranges: none")
+        } else if route.supportsRanges && !(request.method == "HEAD" && route.omitAcceptRangesOnHead) {
             extraHeaders.append("Accept-Ranges: bytes")
         }
         if let etag = route.etag {

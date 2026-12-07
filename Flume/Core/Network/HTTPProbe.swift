@@ -11,9 +11,19 @@ nonisolated struct HTTPProbeResult: Sendable, Equatable {
     let lastModified: String?
 }
 
-nonisolated enum HTTPProbeError: Error, Sendable, Equatable {
+nonisolated enum HTTPProbeError: Error, LocalizedError, Sendable, Equatable {
     case invalidResponse
     case httpStatus(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse:
+            return "The server returned an invalid HTTP response."
+        case .httpStatus(let code):
+            let reason = HTTPURLResponse.localizedString(forStatusCode: code)
+            return "Server returned HTTP \(code) (\(reason))."
+        }
+    }
 }
 
 /// Probes remote HTTP capabilities (`Content-Length`, `Accept-Ranges`, `ETag`, `Last-Modified`, filename).
@@ -24,7 +34,7 @@ nonisolated struct HTTPProber: Sendable {
         self.session = session
     }
 
-    func probe(url: URL) async throws -> HTTPProbeResult {
+    func probe(url: URL, allowRangeGetFallback: Bool = true) async throws -> HTTPProbeResult {
         var headRequest = URLRequest(url: url)
         headRequest.httpMethod = "HEAD"
 
@@ -35,6 +45,9 @@ nonisolated struct HTTPProber: Sendable {
 
         // Some servers reject HEAD with 405/501; fall back to a 1-byte Range GET to inspect headers.
         if http.statusCode == 405 || http.statusCode == 501 {
+            guard allowRangeGetFallback else {
+                throw HTTPProbeError.httpStatus(http.statusCode)
+            }
             return try await probeWithRangeGet(url: url)
         }
 
@@ -42,7 +55,27 @@ nonisolated struct HTTPProber: Sendable {
             throw HTTPProbeError.httpStatus(http.statusCode)
         }
 
-        return buildResult(from: http, fallbackURL: url)
+        let headResult = buildResult(from: http, fallbackURL: url)
+        let acceptRangesHeader = http.value(forHTTPHeaderField: "Accept-Ranges")
+        let isHTML = http.value(forHTTPHeaderField: "Content-Type")?
+            .localizedCaseInsensitiveContains("text/html") ?? false
+
+        // When HEAD succeeds without an explicit Accept-Ranges header (e.g. Cloudflare Workers/proxies),
+        // verify 206 support with a 1-byte Range GET unless disabled (e.g. preview) or HTML.
+        if allowRangeGetFallback, acceptRangesHeader == nil, !isHTML {
+            if let rangeResult = try? await probeWithRangeGet(url: url) {
+                return HTTPProbeResult(
+                    resolvedURL: rangeResult.resolvedURL,
+                    filename: rangeResult.filename,
+                    contentLength: rangeResult.contentLength ?? headResult.contentLength,
+                    acceptsRanges: rangeResult.acceptsRanges,
+                    etag: rangeResult.etag ?? headResult.etag,
+                    lastModified: rangeResult.lastModified ?? headResult.lastModified
+                )
+            }
+        }
+
+        return headResult
     }
 
     private func probeWithRangeGet(url: URL) async throws -> HTTPProbeResult {

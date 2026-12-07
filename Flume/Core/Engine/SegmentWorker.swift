@@ -45,9 +45,19 @@ nonisolated enum SegmentPlanner {
     }
 }
 
-nonisolated enum SegmentWorkerError: Error, Sendable, Equatable {
+nonisolated enum SegmentWorkerError: Error, LocalizedError, Sendable, Equatable {
     case unexpectedStatusCode(Int)
     case missingRangeSupport
+
+    var errorDescription: String? {
+        switch self {
+        case .unexpectedStatusCode(let code):
+            let reason = HTTPURLResponse.localizedString(forStatusCode: code)
+            return "Server returned HTTP \(code) (\(reason))."
+        case .missingRangeSupport:
+            return "The server no longer supports byte-range (206) resume."
+        }
+    }
 }
 
 /// Streams a single byte-range (or full-stream fallback) into its staging `.part` file.

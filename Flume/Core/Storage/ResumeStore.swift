@@ -131,6 +131,32 @@ actor ResumeStore {
         try fileManager.removeItem(at: dir)
     }
 
+    /// Scans `stagingRoot` for all valid `.flumepart/manifest.json` files to support crash recovery.
+    func loadAllManifests() -> [ResumeManifest] {
+        guard fileManager.fileExists(atPath: stagingRoot.path),
+              let entries = try? fileManager.contentsOfDirectory(
+                at: stagingRoot,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+              )
+        else {
+            return []
+        }
+
+        var manifests: [ResumeManifest] = []
+        for entry in entries where entry.pathExtension == "flumepart" {
+            let manifestFile = entry.appending(path: "manifest.json")
+            guard fileManager.fileExists(atPath: manifestFile.path),
+                  let data = try? Data(contentsOf: manifestFile),
+                  let manifest = try? decoder.decode(ResumeManifest.self, from: data)
+            else {
+                continue
+            }
+            manifests.append(manifest)
+        }
+        return manifests
+    }
+
     /// Returns a collision-free destination URL in `directory` by appending ` (N)` before the extension.
     func resolveUniqueDestination(in directory: URL, filename: String) -> URL {
         let sanitized = filename.isEmpty ? "download" : filename

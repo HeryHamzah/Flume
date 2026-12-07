@@ -46,6 +46,11 @@ struct SettingsView: View {
                             .lineLimit(1)
                             .truncationMode(.head)
                         Button("Choose…", action: chooseDestinationFolder)
+                        if appState.hasCustomDestinationFolder {
+                            Button("Reset") {
+                                appState.resetDestinationFolder()
+                            }
+                        }
                     }
                 }
                 Toggle("Organize downloads into category subfolders", isOn: $routeByCategory)

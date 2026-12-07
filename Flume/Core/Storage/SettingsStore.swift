@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import OSLog
 
@@ -51,6 +52,23 @@ final class SettingsStore {
     var notifyOnCompletion: Bool {
         get { defaults.bool(forKey: Keys.notifyOnCompletion) }
         set { defaults.set(newValue, forKey: Keys.notifyOnCompletion) }
+    }
+
+    /// Resolves the user's actual MacBook `~/Downloads` folder even when running inside App Sandbox.
+    nonisolated static func defaultMacDownloadsDirectory(fileManager: FileManager = .default) -> URL {
+        if let pw = getpwuid(getuid()), let homeDir = pw.pointee.pw_dir {
+            let realHome = URL(filePath: String(cString: homeDir), directoryHint: .isDirectory)
+            return realHome.appending(path: "Downloads", directoryHint: .isDirectory)
+        }
+        return fileManager.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+    }
+
+    func clearDestinationBookmark() {
+        defaults.removeObject(forKey: Keys.destinationBookmark)
+        activeSecurityScopedURL?.stopAccessingSecurityScopedResource()
+        activeSecurityScopedURL = nil
+        FlumeLog.storage.info("Cleared custom destination bookmark; using default Downloads folder")
     }
 
     func saveDestinationBookmark(for url: URL) throws {

@@ -18,6 +18,19 @@ nonisolated enum DownloadStatus: Sendable, Codable, Equatable, Hashable {
             return false
         }
     }
+
+    var isPausable: Bool {
+        isActive || self == .queued
+    }
+
+    var isResumable: Bool {
+        switch self {
+        case .paused, .failed:
+            return true
+        case .queued, .probing, .downloading, .assembling, .completed:
+            return false
+        }
+    }
 }
 
 /// Destination routing category inferred from file extension.
@@ -91,6 +104,7 @@ nonisolated struct DownloadItem: Sendable, Codable, Equatable, Identifiable, Has
     var segments: [SegmentState]
     let createdAt: Date
     var sha256: String?
+    var destinationBookmarkData: Data?
 
     init(
         id: UUID = UUID(),
@@ -107,7 +121,8 @@ nonisolated struct DownloadItem: Sendable, Codable, Equatable, Identifiable, Has
         supportsRanges: Bool = false,
         segments: [SegmentState] = [],
         createdAt: Date = Date(),
-        sha256: String? = nil
+        sha256: String? = nil,
+        destinationBookmarkData: Data? = nil
     ) {
         self.id = id
         self.url = url
@@ -124,6 +139,7 @@ nonisolated struct DownloadItem: Sendable, Codable, Equatable, Identifiable, Has
         self.segments = segments
         self.createdAt = createdAt
         self.sha256 = sha256
+        self.destinationBookmarkData = destinationBookmarkData
     }
 
     var progress: Double? {

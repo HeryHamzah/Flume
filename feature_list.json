@@ -105,6 +105,19 @@
       ],
       "passes": true,
       "evidence": "Flume/Core/Storage/ChecksumVerifier.swift, Flume/Shared/Notifications/CompletionNotifier.swift, AppState/Inspector/Table Reveal in Finder + ChecksumVerifierTests (24/24 FlumeTests passing via scripts/init.sh) + FlumeUITests/testMainWindowAndAddSheetSmoke passing"
+    },
+    {
+      "id": "F009",
+      "category": "integration",
+      "title": "Browser Integration & Video Grabber",
+      "description": "Add browser integration (Chrome/Safari extension + flume:// URL scheme / local IPC handoff) to intercept downloads and detect/grab streaming media (HLS/DASH/MP4) like IDM.",
+      "acceptance_criteria": [
+        "Browser clicks and intercepted downloads hand off URL, cookies/headers, and filename to Flume via local IPC or flume:// scheme",
+        "Media stream detection surfaces downloadable video/audio variants in Flume",
+        "Automated tests verify IPC/URL-scheme handoff and stream parsing without breaking existing engine tests"
+      ],
+      "passes": false,
+      "evidence": ""
     }
   ]
 }

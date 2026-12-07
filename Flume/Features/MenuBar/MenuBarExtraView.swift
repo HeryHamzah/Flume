@@ -88,15 +88,15 @@ struct MenuBarExtraView: View {
     }
 
     private var activeOrPausedItems: [DownloadItem] {
-        appState.downloads.filter { $0.status.isActive || $0.status == .queued || $0.status == .paused }
+        appState.downloads.filter { $0.status.isPausable || $0.status.isResumable }
     }
 
     private var hasActiveTransfers: Bool {
-        appState.downloads.contains { $0.status.isActive || $0.status == .queued }
+        appState.downloads.contains { $0.status.isPausable }
     }
 
     private var hasPausedTransfers: Bool {
-        appState.downloads.contains { $0.status == .paused }
+        appState.downloads.contains { $0.status.isResumable }
     }
 
     private var statusSummary: String {

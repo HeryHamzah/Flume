@@ -48,16 +48,29 @@ enum SidebarFilter: Hashable, Identifiable {
 @MainActor
 @Observable
 final class AppState {
-    private(set) var downloads: [DownloadItem] = []
-    var selectedFilter: SidebarFilter = .all
-    var searchText: String = ""
+    private(set) var downloads: [DownloadItem] = [] {
+        didSet { recomputeFilteredDownloads() }
+    }
+    private(set) var filteredDownloads: [DownloadItem] = []
+    var selectedFilter: SidebarFilter = .all {
+        didSet { recomputeFilteredDownloads() }
+    }
+    var searchText: String = "" {
+        didSet { recomputeFilteredDownloads() }
+    }
     var selectedIDs: Set<UUID> = []
     var sortOrder: [KeyPathComparator<DownloadItem>] = [
         KeyPathComparator(\.createdAt, order: .reverse)
-    ]
+    ] {
+        didSet { recomputeFilteredDownloads() }
+    }
     var isInspectorPresented: Bool = true
     var isAddSheetPresented: Bool = false
     var pendingAddURLString: String = ""
+    var pendingDeleteIDs: Set<UUID> = []
+    var isDeleteConfirmationPresented: Bool = false
+    var pendingNonResumablePauseIDs: Set<UUID> = []
+    var isNonResumablePauseConfirmationPresented: Bool = false
     var routeDownloadsByCategory: Bool {
         didSet { settings.routeByCategory = routeDownloadsByCategory }
     }
@@ -80,9 +93,9 @@ final class AppState {
         let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fm.temporaryDirectory
         let stagingRoot = appSupport.appending(path: "Flume/Staging", directoryHint: .isDirectory)
+        let historyURL = appSupport.appending(path: "Flume/history.json")
         let resolvedSettings = settings ?? SettingsStore()
-        let fallbackDownloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? fm.temporaryDirectory
+        let fallbackDownloads = SettingsStore.defaultMacDownloadsDirectory(fileManager: fm)
         let downloadsDir = defaultDestinationDirectory
             ?? resolvedSettings.resolveDestinationURL()
             ?? fallbackDownloads
@@ -90,10 +103,22 @@ final class AppState {
         self.settings = resolvedSettings
         self.routeDownloadsByCategory = resolvedSettings.routeByCategory
         self.defaultDestinationDirectory = downloadsDir
-        self.coordinator = coordinator ?? DownloadCoordinator(resumeStore: ResumeStore(stagingRoot: stagingRoot))
+        let resolvedCoordinator = coordinator ?? DownloadCoordinator(
+            resumeStore: ResumeStore(stagingRoot: stagingRoot),
+            historyStore: HistoryStore(fileURL: historyURL)
+        )
+        self.coordinator = resolvedCoordinator
 
         applySettings()
-        startObserving()
+        Task { [weak self] in
+            await resolvedCoordinator.restorePersistedState(fallbackDestinationDirectory: downloadsDir)
+            guard let self else { return }
+            let restoredCompleted = await resolvedCoordinator.allItems()
+                .filter { $0.status == .completed }
+                .map(\.id)
+            self.notifiedCompletedIDs.formUnion(restoredCompleted)
+            self.startObserving()
+        }
     }
 
     func applySettings() {
@@ -111,6 +136,10 @@ final class AppState {
         }
     }
 
+    var hasCustomDestinationFolder: Bool {
+        settings.resolveDestinationURL() != nil
+    }
+
     func updateDestinationFolder(_ url: URL) {
         do {
             try settings.saveDestinationBookmark(for: url)
@@ -118,6 +147,11 @@ final class AppState {
         } catch {
             FlumeLog.storage.error("Unable to bookmark destination folder: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    func resetDestinationFolder() {
+        settings.clearDestinationBookmark()
+        defaultDestinationDirectory = SettingsStore.defaultMacDownloadsDirectory()
     }
 
     func pauseAll() {
@@ -132,7 +166,7 @@ final class AppState {
         observationTask?.cancel()
     }
 
-    var filteredDownloads: [DownloadItem] {
+    private func recomputeFilteredDownloads() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let matching = downloads.filter { item in
             guard selectedFilter.matches(item) else { return false }
@@ -140,7 +174,7 @@ final class AppState {
             return item.filename.localizedStandardContains(query)
                 || item.url.absoluteString.localizedStandardContains(query)
         }
-        return matching.sorted(using: sortOrder)
+        filteredDownloads = matching.sorted(using: sortOrder)
     }
 
     var selectedItem: DownloadItem? {
@@ -176,6 +210,15 @@ final class AppState {
         categoryOverride: DownloadCategory? = nil
     ) {
         let baseDest = destinationDirectory ?? defaultDestinationDirectory
+        let bookmarkData: Data? = if let destinationDirectory {
+            try? destinationDirectory.bookmarkData(
+                options: [.withSecurityScope],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+        } else {
+            nil
+        }
         let resolvedName = filename ?? HTTPProber.extractFilename(contentDisposition: nil, url: url)
         let resolvedCategory = categoryOverride ?? DownloadCategory.infer(fromFilename: resolvedName)
         let routedDest = CategoryRouter.destinationDirectory(
@@ -188,25 +231,68 @@ final class AppState {
                 url: url,
                 destinationDirectory: routedDest,
                 filename: filename,
+                destinationBookmarkData: bookmarkData,
                 startImmediately: true
             )
             FlumeLog.ui.info("Enqueued download \(id.uuidString, privacy: .public)")
         }
     }
 
+    var canPauseSelected: Bool {
+        downloads.contains { selectedIDs.contains($0.id) && $0.status.isPausable }
+    }
+
+    var canResumeSelected: Bool {
+        downloads.contains { selectedIDs.contains($0.id) && $0.status.isResumable }
+    }
+
     func togglePauseResumeSelected() {
         let targets = downloads.filter { selectedIDs.contains($0.id) }
         guard !targets.isEmpty else { return }
 
+        let shouldPause = targets.contains { $0.status.isPausable }
+        if shouldPause {
+            requestPause(ids: Set(targets.filter(\.status.isPausable).map(\.id)))
+            return
+        }
+
         Task {
-            for item in targets {
-                if item.status.isActive || item.status == .queued {
+            for item in targets where item.status.isResumable {
+                await coordinator.resume(id: item.id)
+            }
+        }
+    }
+
+    func requestPause(ids: Set<UUID>) {
+        let targets = downloads.filter { ids.contains($0.id) && $0.status.isPausable }
+        guard !targets.isEmpty else { return }
+
+        if targets.contains(where: { $0.status == .downloading && !$0.supportsRanges }) {
+            pendingNonResumablePauseIDs = Set(targets.map(\.id))
+            isNonResumablePauseConfirmationPresented = true
+        } else {
+            Task {
+                for item in targets {
                     await coordinator.pause(id: item.id)
-                } else if item.status == .paused {
-                    await coordinator.resume(id: item.id)
                 }
             }
         }
+    }
+
+    func confirmNonResumablePause() {
+        let ids = pendingNonResumablePauseIDs
+        pendingNonResumablePauseIDs = []
+        isNonResumablePauseConfirmationPresented = false
+        Task {
+            for id in ids {
+                await coordinator.pause(id: id)
+            }
+        }
+    }
+
+    func cancelNonResumablePause() {
+        pendingNonResumablePauseIDs = []
+        isNonResumablePauseConfirmationPresented = false
     }
 
     func pause(id: UUID) {
@@ -225,6 +311,28 @@ final class AppState {
 
     func removeSelected() {
         remove(ids: selectedIDs)
+    }
+
+    func requestDelete(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        pendingDeleteIDs = ids
+        isDeleteConfirmationPresented = true
+    }
+
+    func requestDeleteSelected() {
+        requestDelete(ids: selectedIDs)
+    }
+
+    func confirmDelete() {
+        let ids = pendingDeleteIDs
+        pendingDeleteIDs = []
+        isDeleteConfirmationPresented = false
+        remove(ids: ids)
+    }
+
+    func cancelDelete() {
+        pendingDeleteIDs = []
+        isDeleteConfirmationPresented = false
     }
 
     func clearCompleted() {
