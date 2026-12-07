@@ -23,6 +23,29 @@ function formatBytes(bytes) {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
+function createFlumeGlyph() {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "216 200 598 598");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+
+  const upper = document.createElementNS(svgNS, "path");
+  upper.setAttribute(
+    "d",
+    "M 708 220 A 54 54 0 0 1 708 328 L 484 328 A 108 108 0 0 0 376 436 L 376 492 A 54 54 0 0 1 268 492 L 268 436 A 216 216 0 0 1 484 220 Z"
+  );
+  const lower = document.createElementNS(svgNS, "path");
+  lower.setAttribute("opacity", "0.88");
+  lower.setAttribute(
+    "d",
+    "M 692 416 A 54 54 0 0 1 692 524 L 616 524 A 56 56 0 0 0 560 580 L 560 624 L 612 624 A 24 24 0 0 1 629 665 L 523 771 A 24 24 0 0 1 489 771 L 383 665 A 24 24 0 0 1 400 624 L 452 624 L 452 580 A 164 164 0 0 1 616 416 Z"
+  );
+  svg.appendChild(upper);
+  svg.appendChild(lower);
+  return svg;
+}
+
 function renderMediaList(media, pageUrl) {
   const list = document.getElementById("media-list");
   const count = document.getElementById("media-count");
@@ -54,10 +77,13 @@ function renderMediaList(media, pageUrl) {
 
     const btn = document.createElement("button");
     btn.className = "download-btn";
-    btn.textContent = "Download";
+    btn.appendChild(createFlumeGlyph());
+    const btnText = document.createElement("span");
+    btnText.textContent = "Download";
+    btn.appendChild(btnText);
     btn.addEventListener("click", async () => {
       btn.disabled = true;
-      btn.textContent = "Sent";
+      btnText.textContent = "Sent";
       await chrome.runtime.sendMessage({
         type: "SEND_TO_FLUME",
         payload: {

@@ -40,6 +40,17 @@ body {
   margin-bottom: 8px;
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.brand-icon {
+  display: block;
+  border-radius: 5px;
+}
+
 h1 {
   margin: 0;
   font-size: 15px;
@@ -136,6 +147,9 @@ h2 {
 }
 
 .download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: none;
   background: var(--accent);
   color: #ffffff;
@@ -144,6 +158,13 @@ h2 {
   padding: 5px 10px;
   border-radius: 6px;
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.download-btn svg {
+  width: 13px;
+  height: 13px;
+  display: block;
   flex-shrink: 0;
 }
 

@@ -60,6 +60,12 @@
         background: #0a84ff;
         transform: translateY(-1px);
       }
+      .pill svg {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+        display: block;
+      }
       .menu {
         display: none;
         flex-direction: column;
@@ -110,7 +116,31 @@
     pill = document.createElement("button");
     pill.type = "button";
     pill.className = "pill";
-    pill.textContent = "↓ Download with Flume";
+
+    const svgNS = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(svgNS, "svg");
+    icon.setAttribute("viewBox", "216 200 598 598");
+    icon.setAttribute("fill", "currentColor");
+    icon.setAttribute("aria-hidden", "true");
+
+    const upper = document.createElementNS(svgNS, "path");
+    upper.setAttribute(
+      "d",
+      "M 708 220 A 54 54 0 0 1 708 328 L 484 328 A 108 108 0 0 0 376 436 L 376 492 A 54 54 0 0 1 268 492 L 268 436 A 216 216 0 0 1 484 220 Z"
+    );
+    const lower = document.createElementNS(svgNS, "path");
+    lower.setAttribute("opacity", "0.88");
+    lower.setAttribute(
+      "d",
+      "M 692 416 A 54 54 0 0 1 692 524 L 616 524 A 56 56 0 0 0 560 580 L 560 624 L 612 624 A 24 24 0 0 1 629 665 L 523 771 A 24 24 0 0 1 489 771 L 383 665 A 24 24 0 0 1 400 624 L 452 624 L 452 580 A 164 164 0 0 1 616 416 Z"
+    );
+    icon.appendChild(upper);
+    icon.appendChild(lower);
+
+    const label = document.createElement("span");
+    label.textContent = "Download with Flume";
+    pill.appendChild(icon);
+    pill.appendChild(label);
 
     menu = document.createElement("div");
     menu.className = "menu";

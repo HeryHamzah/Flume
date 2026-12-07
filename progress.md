@@ -114,3 +114,9 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 ## 2026-12-07 — TikTok Feed Permalink Fix & Technical Debt Documentation
 - Updated `BrowserExtensions/chrome-mv3/content.js` to detect TikTok feed cards (`data-e2e="recommend-list-item-container"`, `a[href*="/video/"]`, `a[href*="/photo/"]`) and extract `xgwrapper` video IDs with author handles on `/id-ID/` / For You feeds.
 - Created `docs/TECH_DEBT.md` documenting platform extractor fragilities, non-sandbox DMG/notarization trade-offs, IPC/cookie security gaps, QuickTime codec compatibility, and HLS/yt-dlp engine limitations.
+
+## 2026-12-07 — Native Liquid Glass AppIcon (5D Center Plunge) & Extension Branding
+- Installed `Flume/AppIcon.icon` (`icon.json` + geometric `front.svg` / `back.svg` layers for Option 5D "Center Plunge") and removed the empty `Flume/Assets.xcassets/AppIcon.appiconset` folder.
+- Exported Chrome MV3 extension icons (`icon-{16,32,48,128}.png`) via `ictool` and added monochrome `flume-mark.svg` to `BrowserExtensions/chrome-mv3/icons/`.
+- Wired extension icons into `manifest.json`, floating `"Download with Flume"` pill button in `content.js`, and popup header + download buttons (`popup.html`, `popup.css`, `popup.js`).
+- **Verification:** `bash scripts/init.sh` (Debug build + 43/43 `FlumeTests` passing); verified `AppIcon.icns`, `Assets.car`, and `CFBundleIconName = AppIcon` inside `Flume.app`.
