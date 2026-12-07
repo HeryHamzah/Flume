@@ -27,6 +27,6 @@ macOS power users who download large installers, archives, datasets, media, and 
 ## Non-Goals (Out of Scope for v1)
 
 - BitTorrent / magnet link client
-- Built-in media transcoding / ffmpeg bundling
+- Built-in media transcoding / ffmpeg bundling inside `.app` (for non-App-Store DMG distribution, Flume optionally auto-downloads `yt-dlp` and `ffmpeg` on demand into `Application Support/Flume/bin/` for social/DASH sites)
 - Chrome/Safari browser extension (planned post-v1 via local IPC / custom URL scheme `flume://`)
 - Cloud sync / account login

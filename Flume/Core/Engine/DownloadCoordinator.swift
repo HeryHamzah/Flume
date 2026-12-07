@@ -6,6 +6,7 @@ import OSLog
 actor DownloadCoordinator {
     private let resumeStore: ResumeStore
     private let historyStore: HistoryStore?
+    private let videoEngine: VideoEngineManager
     private let prober: HTTPProber
     private let session: URLSession
     private var defaultConnections: Int
@@ -28,6 +29,7 @@ actor DownloadCoordinator {
     init(
         resumeStore: ResumeStore,
         historyStore: HistoryStore? = nil,
+        videoEngine: VideoEngineManager = VideoEngineManager(),
         session: URLSession = .shared,
         defaultConnections: Int = 4,
         minimumSegmentSize: Int64 = 256 * 1024,
@@ -36,6 +38,7 @@ actor DownloadCoordinator {
     ) {
         self.resumeStore = resumeStore
         self.historyStore = historyStore
+        self.videoEngine = videoEngine
         self.prober = HTTPProber(session: session)
         self.session = session
         self.defaultConnections = max(1, defaultConnections)
@@ -102,6 +105,9 @@ actor DownloadCoordinator {
                     existing.supportsRanges = manifest.supportsRanges
                     existing.segments = manifest.segments
                     existing.downloadedBytes = manifestDownloaded
+                    if !manifest.requestHeaders.isEmpty {
+                        existing.requestHeaders = manifest.requestHeaders
+                    }
                     restoredByID[manifest.downloadID] = existing
                 }
             } else {
@@ -118,7 +124,8 @@ actor DownloadCoordinator {
                     lastModified: manifest.lastModified,
                     supportsRanges: manifest.supportsRanges,
                     segments: manifest.segments,
-                    createdAt: manifest.updatedAt
+                    createdAt: manifest.updatedAt,
+                    requestHeaders: manifest.requestHeaders
                 )
                 restoredByID[manifest.downloadID] = item
             }
@@ -156,6 +163,8 @@ actor DownloadCoordinator {
         destinationDirectory: URL,
         filename: String? = nil,
         destinationBookmarkData: Data? = nil,
+        requestHeaders: [String: String] = [:],
+        kind: DownloadKind = .direct,
         startImmediately: Bool = true
     ) -> UUID {
         let resolvedName = filename ?? HTTPProber.extractFilename(contentDisposition: nil, url: url)
@@ -164,7 +173,9 @@ actor DownloadCoordinator {
             destinationDirectory: destinationDirectory,
             filename: resolvedName,
             status: .queued,
-            destinationBookmarkData: destinationBookmarkData
+            destinationBookmarkData: destinationBookmarkData,
+            requestHeaders: requestHeaders,
+            kind: kind
         )
         items[item.id] = item
         queueOrder.append(item.id)
@@ -326,8 +337,38 @@ actor DownloadCoordinator {
             items[id] = current
             emitSnapshots(force: true)
 
+            let headers = current.requestHeaders
+            var targetURL = current.url
+
+            if current.kind == .page {
+                if ThreadsExtractor.isThreadsURL(current.url) {
+                    targetURL = try await withRetry(operation: "threads extract \(id.uuidString)") {
+                        try await ThreadsExtractor.resolve(
+                            url: current.url,
+                            headers: headers,
+                            session: self.session
+                        )
+                    }
+                    try Task.checkCancellation()
+                    if let code = ThreadsExtractor.extractShortcode(from: ThreadsExtractor.canonicalPostURL(from: current.url)),
+                       current.filename == "media" || current.filename == "video.mp4" || current.filename == code
+                    {
+                        current.filename = "threads-\(code).mp4"
+                        items[id] = current
+                    }
+                } else {
+                    try await runPageDownload(id: id)
+                    return
+                }
+            }
+
+            if current.isHLSPlaylist {
+                try await runHLSDownload(id: id, isResume: isResume)
+                return
+            }
+
             let probe = try await withRetry(operation: "probe \(id.uuidString)") {
-                try await self.prober.probe(url: current.url)
+                try await self.prober.probe(url: targetURL, headers: headers)
             }
             try Task.checkCancellation()
 
@@ -345,8 +386,9 @@ actor DownloadCoordinator {
                 }
             }
 
-            current.filename = probe.filename
-            current.category = DownloadCategory.infer(fromFilename: probe.filename)
+            let preferredThreadsName = ThreadsExtractor.isThreadsURL(current.url) ? current.filename : nil
+            current.filename = preferredThreadsName ?? probe.filename
+            current.category = DownloadCategory.infer(fromFilename: current.filename)
             current.totalBytes = probe.contentLength
             current.etag = probe.etag
             current.lastModified = probe.lastModified
@@ -391,11 +433,193 @@ actor DownloadCoordinator {
         }
     }
 
+    private func runPageDownload(id: UUID) async throws {
+        guard var current = items[id] else { return }
+        let paths = try await videoEngine.ensureInstalled()
+        try Task.checkCancellation()
+
+        current.status = .downloading
+        current.category = .media
+        items[id] = current
+        await persistHistory()
+        emitSnapshots(force: true)
+
+        let stagingDir = await resumeStore.stagingDirectory(for: id)
+        let preferredName = current.filename == "video.mp4" ? nil : current.filename
+        let result = try await YTDLPWorker.run(
+            url: current.url,
+            headers: current.requestHeaders,
+            stagingDirectory: stagingDir,
+            preferredFilename: preferredName,
+            paths: paths
+        ) { sample in
+            await self.recordPageProgress(id: id, sample: sample)
+        }
+        try Task.checkCancellation()
+
+        guard var completed = items[id] else { return }
+        completed.status = .assembling
+        items[id] = completed
+        emitSnapshots(force: true)
+
+        let sha256Hex = try ChecksumVerifier.sha256Hex(ofFileAt: result.stagedFileURL)
+        let fm = FileManager.default
+        try fm.createDirectory(at: completed.destinationDirectory, withIntermediateDirectories: true)
+        let finalURL = await resumeStore.resolveUniqueDestination(
+            in: completed.destinationDirectory,
+            filename: result.suggestedFilename
+        )
+        if fm.fileExists(atPath: finalURL.path) {
+            try fm.removeItem(at: finalURL)
+        }
+        try fm.moveItem(at: result.stagedFileURL, to: finalURL)
+        try? await resumeStore.deleteStaging(for: id)
+
+        completed.filename = finalURL.lastPathComponent
+        completed.category = .media
+        completed.totalBytes = result.fileSizeBytes
+        completed.downloadedBytes = result.fileSizeBytes
+        completed.bytesPerSecond = 0
+        completed.sha256 = sha256Hex
+        completed.status = .completed
+        items[id] = completed
+        await persistHistory()
+        emitSnapshots(force: true)
+        FlumeLog.engine.info("Completed page video download \(id.uuidString, privacy: .public)")
+        resumeWaiters(for: id, result: .success(completed))
+    }
+
+    private func recordPageProgress(id: UUID, sample: YTDLPWorker.ProgressSample) {
+        guard var item = items[id] else { return }
+        item.downloadedBytes = sample.downloadedBytes
+        if let total = sample.totalBytes {
+            item.totalBytes = total
+        }
+        item.bytesPerSecond = sample.bytesPerSecond
+        items[id] = item
+        emitSnapshots(force: false)
+    }
+
+    private func runHLSDownload(id: UUID, isResume: Bool) async throws {
+        guard var current = items[id] else { return }
+        let headers = current.requestHeaders
+
+        let resolved = try await withRetry(operation: "hls probe \(id.uuidString)") {
+            try await HLSDownloadWorker.resolveMediaStream(
+                from: current.url,
+                headers: headers,
+                session: self.session
+            )
+        }
+        try Task.checkCancellation()
+
+        let baseName = (current.filename as NSString).deletingPathExtension
+        let cleanBase = baseName.isEmpty ? "video" : baseName
+        if current.filename.lowercased().hasSuffix(".m3u8") {
+            current.filename = "\(cleanBase).\(resolved.suggestedExtension)"
+        }
+        current.category = .media
+        current.supportsRanges = false
+
+        var targets: [(segmentID: Int, url: URL, byteRange: Range<Int64>?)] = []
+        var offsetID = 0
+        if let initURL = resolved.segments.first?.initSegmentURL {
+            targets.append((segmentID: 0, url: initURL, byteRange: resolved.segments.first?.initByteRange))
+            offsetID = 1
+        }
+        for seg in resolved.segments {
+            targets.append((segmentID: seg.index + offsetID, url: seg.url, byteRange: seg.byteRange))
+        }
+
+        let manifest = try? await resumeStore.loadManifest(for: id)
+        if isResume, let manifest, manifest.segments.count == targets.count {
+            current.segments = manifest.segments
+            current.downloadedBytes = manifest.segments.reduce(0) { $0 + $1.downloadedBytes }
+        } else {
+            current.segments = targets.map {
+                SegmentState(id: $0.segmentID, startOffset: 0, endOffset: 0, downloadedBytes: 0, isCompleted: false)
+            }
+            current.downloadedBytes = 0
+        }
+
+        current.status = .downloading
+        items[id] = current
+        try await persistManifest(for: current)
+        await persistHistory()
+        emitSnapshots(force: true)
+
+        var stagingURLs: [Int: URL] = [:]
+        for target in targets {
+            stagingURLs[target.segmentID] = await resumeStore.segmentFileURL(for: id, segmentID: target.segmentID)
+        }
+
+        var limiters: [SpeedLimiter] = [globalSpeedLimiter]
+        if let perLimiter = perDownloadLimiters[id] {
+            limiters.append(perLimiter)
+        }
+
+        let pending = targets.filter { target in
+            !(current.segments.first(where: { $0.id == target.segmentID })?.isCompleted ?? false)
+        }
+        let maxWorkers = max(1, defaultConnections)
+
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            var iterator = pending.makeIterator()
+            for _ in 0..<min(maxWorkers, pending.count) {
+                if let next = iterator.next(), let fileURL = stagingURLs[next.segmentID] {
+                    group.addTask { [session, retryPolicy] in
+                        let bytes = try await Self.withRetry(policy: retryPolicy, operation: "hls segment \(next.segmentID)") {
+                            try await HLSDownloadWorker.downloadSegment(
+                                url: next.url,
+                                byteRange: next.byteRange,
+                                to: fileURL,
+                                headers: headers,
+                                session: session,
+                                limiters: limiters,
+                                segmentIndex: next.segmentID
+                            )
+                        }
+                        await self.recordHLSProgress(id: id, segmentID: next.segmentID, bytes: bytes)
+                    }
+                }
+            }
+
+            while try await group.next() != nil {
+                try Task.checkCancellation()
+                if let next = iterator.next(), let fileURL = stagingURLs[next.segmentID] {
+                    group.addTask { [session, retryPolicy] in
+                        let bytes = try await Self.withRetry(policy: retryPolicy, operation: "hls segment \(next.segmentID)") {
+                            try await HLSDownloadWorker.downloadSegment(
+                                url: next.url,
+                                byteRange: next.byteRange,
+                                to: fileURL,
+                                headers: headers,
+                                session: session,
+                                limiters: limiters,
+                                segmentIndex: next.segmentID
+                            )
+                        }
+                        await self.recordHLSProgress(id: id, segmentID: next.segmentID, bytes: bytes)
+                    }
+                }
+            }
+        }
+
+        try Task.checkCancellation()
+        try await assembleAndFinalize(id: id)
+    }
+
+    private func recordHLSProgress(id: UUID, segmentID: Int, bytes: Int64) async {
+        recordSegmentProgress(downloadID: id, segmentID: segmentID, delta: bytes)
+        await markSegmentCompleted(downloadID: id, segmentID: segmentID)
+    }
+
     private func executeSegments(for id: UUID, resolvedURL: URL) async throws {
         guard let item = items[id] else { return }
         let segments = item.segments
         let supportsRanges = item.supportsRanges
         let hasKnownLength = item.totalBytes != nil
+        let headers = item.requestHeaders
 
         var stagingURLs: [Int: URL] = [:]
         for seg in segments {
@@ -416,6 +640,7 @@ actor DownloadCoordinator {
                             segment: segment,
                             from: resolvedURL,
                             to: fileURL,
+                            headers: headers,
                             supportsRanges: supportsRanges,
                             hasKnownLength: hasKnownLength,
                             session: session,
@@ -581,7 +806,7 @@ actor DownloadCoordinator {
 
     private func persistHistory() async {
         guard let historyStore else { return }
-        let snapshot = orderedItems()
+        let snapshot = orderedItems().map { $0.sanitizedForHistory() }
         do {
             try await historyStore.save(snapshot)
         } catch {
@@ -598,7 +823,8 @@ actor DownloadCoordinator {
             etag: item.etag,
             lastModified: item.lastModified,
             supportsRanges: item.supportsRanges,
-            segments: item.segments
+            segments: item.segments,
+            requestHeaders: item.requestHeaders
         )
         try await resumeStore.saveManifest(manifest)
     }

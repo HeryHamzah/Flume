@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flume</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="title-row">
+      <h1>Flume</h1>
+      <span id="status-badge" class="badge offline">Checking…</span>
+    </div>
+    <label class="toggle-row">
+      <input type="checkbox" id="intercept-toggle" />
+      <span>Intercept browser downloads</span>
+    </label>
+  </header>
+
+  <main class="section">
+    <div class="section-header">
+      <h2>Detected Media</h2>
+      <span id="media-count" class="count">0</span>
+    </div>
+    <ul id="media-list" class="media-list"></ul>
+    <p id="empty-state" class="empty">No HLS, MP4, or WebM streams detected on this tab yet.</p>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

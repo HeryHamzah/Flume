@@ -13,6 +13,12 @@ nonisolated struct ResumeManifest: Sendable, Codable, Equatable {
     var supportsRanges: Bool
     var segments: [SegmentState]
     var updatedAt: Date
+    var requestHeaders: [String: String]
+
+    private enum CodingKeys: String, CodingKey {
+        case version, downloadID, sourceURL, filename, totalBytes, etag, lastModified
+        case supportsRanges, segments, updatedAt, requestHeaders
+    }
 
     init(
         version: Int = 1,
@@ -24,7 +30,8 @@ nonisolated struct ResumeManifest: Sendable, Codable, Equatable {
         lastModified: String? = nil,
         supportsRanges: Bool,
         segments: [SegmentState],
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        requestHeaders: [String: String] = [:]
     ) {
         self.version = version
         self.downloadID = downloadID
@@ -36,6 +43,22 @@ nonisolated struct ResumeManifest: Sendable, Codable, Equatable {
         self.supportsRanges = supportsRanges
         self.segments = segments
         self.updatedAt = updatedAt
+        self.requestHeaders = requestHeaders
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        downloadID = try container.decode(UUID.self, forKey: .downloadID)
+        sourceURL = try container.decode(URL.self, forKey: .sourceURL)
+        filename = try container.decode(String.self, forKey: .filename)
+        totalBytes = try container.decodeIfPresent(Int64.self, forKey: .totalBytes)
+        etag = try container.decodeIfPresent(String.self, forKey: .etag)
+        lastModified = try container.decodeIfPresent(String.self, forKey: .lastModified)
+        supportsRanges = try container.decode(Bool.self, forKey: .supportsRanges)
+        segments = try container.decode([SegmentState].self, forKey: .segments)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        requestHeaders = try container.decodeIfPresent([String: String].self, forKey: .requestHeaders) ?? [:]
     }
 }
 

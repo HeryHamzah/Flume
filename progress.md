@@ -88,3 +88,29 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 - Added `SettingsStore.defaultMacDownloadsDirectory()` (resolving `/Users/<username>/Downloads` via `getpwuid`) and `clearDestinationBookmark()` in `Flume/Core/Storage/SettingsStore.swift`, plus `Reset` button in `SettingsView`.
 - Added `destinationBookmarkData: Data?` on `DownloadItem` (`Flume/Core/Models/DownloadModels.swift`), persisted in `AppState.addDownload`, and scoped during `DownloadCoordinator.assembleAndFinalize(id:)`.
 - **Verification:** `bash scripts/init.sh` (Debug build + 30/30 `FlumeTests` passing, including `SettingsStoreTests/defaultMacDownloadsDirectoryResolvesDownloads()`).
+
+## 2026-12-07 — F009: Browser Integration & Video Grabber
+- Propagated `requestHeaders` (`Cookie`, `Referer`, `User-Agent`, `Authorization`) across `DownloadItem`, `ResumeManifest`, `HTTPProber`, `SegmentWorker`, and `DownloadCoordinator`, stripping sensitive `Cookie`/`Authorization` headers from `history.json` upon `.completed`.
+- Implemented pure-Swift `HLSPlaylistParser` (`Flume/Core/Media/HLSPlaylistParser.swift`) and concurrent `HLSDownloadWorker` (`Flume/Core/Engine/HLSDownloadWorker.swift`) integrated into `DownloadCoordinator` for `.m3u8` master/media playlists without bundling `ffmpeg`.
+- Implemented hybrid browser handoff via `BrowserHandoffParser` (`flume://download` & `flume://grab`), `actor LocalIPCServer` (`127.0.0.1:49152`), `Flume-Info.plist` (`CFBundleURLTypes`), `ENABLE_INCOMING_NETWORK_CONNECTIONS = YES` in Release, and `.onOpenURL` in `FlumeApp.swift`.
+- Wired `AppState`, `AddDownloadSheet` (pre-filled headers badge + HLS quality variant picker), and `SettingsView` ("Browser" tab with IPC status & Auto-Start toggle).
+- Created Chrome/Chromium MV3 extension in `BrowserExtensions/chrome-mv3/` (`manifest.json`, `background.js`, `popup.html`, `popup.css`, `popup.js`) with download interception, context menu, media stream sniffer, and toolbar badge/popup.
+- **Verification:** `graphify update .` + `bash scripts/init.sh` (Debug build zero warnings + 37/37 `FlumeTests` passing, including `HLSPlaylistParserTests`, `HLSDownloadTests`, and `BrowserHandoffTests`).
+- **Status:** All 9/9 features (`F001`–`F009`) complete!
+
+## 2026-12-07 — Auto-Managed Video Engine (Opsi 2A) & Extension DASH Cleanup
+- Disabled App Sandbox (`ENABLE_APP_SANDBOX = NO`) in `Flume.xcodeproj/project.pbxproj` for non-App-Store DMG distribution and updated `docs/PRODUCT.md`.
+- Added `DownloadKind` (`direct` vs `page`) to `DownloadItem` & `BrowserHandoffPayload`, `actor VideoEngineManager` (`Flume/Core/Media/VideoEngineManager.swift` auto-downloading `yt-dlp_macos` & `ffmpeg` to `Application Support/Flume/bin/`), and `YTDLPWorker` (`Flume/Core/Engine/YTDLPWorker.swift`) wired into `DownloadCoordinator`.
+- Added Video Engine install/update UI in `SettingsView` ("Browser" tab) and page-mode handling in `AddDownloadSheet`.
+- Updated Chrome MV3 extension (`background.js` & `content.js`) to filter DASH `bytestart`/`byteend` chunks and `< 300 KB` fragments, and route `blob:` MSE videos (YouTube, Threads, Instagram) to `kind: "page"` with closest post permalink resolution.
+- **Verification:** `bash scripts/init.sh` (Debug build zero warnings + 39/39 `FlumeTests` passing, including `YTDLPProgressTests`).
+
+## 2026-12-07 — Pure-Swift Threads Extractor & YouTube/Instagram Handoff Fixes
+- Fixed `YTDLPWorker.swift` to avoid forcing Chrome `Cookie`/`User-Agent` headers on YouTube (restoring native client format selection) and to write a Netscape `cookies.txt` jar for authenticated Instagram downloads.
+- Fixed `BrowserExtensions/chrome-mv3/content.js` permalink resolution to avoid grabbing YouTube sidebar recommendations, support Instagram `/p/`, `/reels/`, `/tv/`, `/stories/` links, strip `/media` on Threads post URLs, and gracefully handle invalidated extension contexts.
+- Implemented pure-Swift `ThreadsExtractor` (`Flume/Core/Media/ThreadsExtractor.swift`) and wired it into `DownloadCoordinator.swift` to resolve progressive `.mp4` URLs from Threads SSR `"video_versions"` metadata.
+- **Verification:** `graphify update .` + `bash scripts/init.sh` (Debug build + 43/43 `FlumeTests` passing, including `ThreadsExtractorTests`).
+
+## 2026-12-07 — TikTok Feed Permalink Fix & Technical Debt Documentation
+- Updated `BrowserExtensions/chrome-mv3/content.js` to detect TikTok feed cards (`data-e2e="recommend-list-item-container"`, `a[href*="/video/"]`, `a[href*="/photo/"]`) and extract `xgwrapper` video IDs with author handles on `/id-ID/` / For You feeds.
+- Created `docs/TECH_DEBT.md` documenting platform extractor fragilities, non-sandbox DMG/notarization trade-offs, IPC/cookie security gaps, QuickTime codec compatibility, and HLS/yt-dlp engine limitations.

@@ -116,8 +116,8 @@
         "Media stream detection surfaces downloadable video/audio variants in Flume",
         "Automated tests verify IPC/URL-scheme handoff and stream parsing without breaking existing engine tests"
       ],
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Flume/Core/Integration/{BrowserHandoff,LocalIPCServer}.swift, Flume/Core/Media/HLSPlaylistParser.swift, Flume/Core/Engine/HLSDownloadWorker.swift, BrowserExtensions/chrome-mv3/ + HLSPlaylistParserTests, HLSDownloadTests, BrowserHandoffTests (37/37 FlumeTests passing via scripts/init.sh)"
     }
   ]
 }

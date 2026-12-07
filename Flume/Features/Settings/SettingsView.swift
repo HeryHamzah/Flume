@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage("flume.globalSpeedLimitKBps") private var globalSpeedLimitKBps = 0
     @AppStorage("flume.routeByCategory") private var routeByCategory = true
     @AppStorage("flume.notifyOnCompletion") private var notifyOnCompletion = true
+    @AppStorage("flume.browserIntegrationEnabled") private var browserIntegrationEnabled = true
+    @AppStorage("flume.browserIPCPort") private var browserIPCPort = 49152
+    @AppStorage("flume.autoStartBrowserDownloads") private var autoStartBrowserDownloads = false
 
     var body: some View {
         TabView {
@@ -27,12 +30,19 @@ struct SettingsView: View {
                 .tabItem {
                     Label("Network", systemImage: "speedometer")
                 }
+
+            browserTab
+                .tabItem {
+                    Label("Browser", systemImage: "safari")
+                }
         }
-        .frame(width: 480, height: 280)
+        .frame(width: 500, height: 340)
         .onChange(of: maxConcurrentDownloads) { _, _ in appState.applySettings() }
         .onChange(of: defaultConnections) { _, _ in appState.applySettings() }
         .onChange(of: globalSpeedLimitKBps) { _, _ in appState.applySettings() }
         .onChange(of: routeByCategory) { _, _ in appState.applySettings() }
+        .onChange(of: browserIntegrationEnabled) { _, _ in appState.syncIPCServer() }
+        .onChange(of: browserIPCPort) { _, _ in appState.syncIPCServer() }
     }
 
     private var generalTab: some View {
@@ -104,6 +114,72 @@ struct SettingsView: View {
                         .textFieldStyle(.roundedBorder)
                         .monospacedDigit()
                         .frame(width: 120)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .padding()
+    }
+
+    private var browserTab: some View {
+        Form {
+            Section("Local IPC & URL Scheme (flume://)") {
+                Toggle("Enable browser extension IPC server", isOn: $browserIntegrationEnabled)
+
+                HStack {
+                    Text("Loopback Port (127.0.0.1)")
+                    Spacer()
+                    TextField("49152", value: $browserIPCPort, format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .monospacedDigit()
+                        .frame(width: 100)
+                        .disabled(!browserIntegrationEnabled)
+                }
+
+                LabeledContent("Status") {
+                    if let activePort = appState.ipcServerPort {
+                        Label("Listening on 127.0.0.1:\(activePort)", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .monospacedDigit()
+                    } else {
+                        Text(browserIntegrationEnabled ? "Starting…" : "Disabled")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Section("Handoff Behavior") {
+                Toggle("Auto-start browser downloads without Add dialog", isOn: $autoStartBrowserDownloads)
+            }
+
+            Section("Video Engine (YouTube / Threads / IG)") {
+                LabeledContent("yt-dlp + ffmpeg") {
+                    HStack(spacing: 8) {
+                        if appState.isUpdatingVideoEngine {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Downloading…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if appState.isVideoEngineInstalled {
+                            Label("Installed", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        } else {
+                            Text("Auto-downloads on first use")
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Button(appState.isVideoEngineInstalled ? "Update" : "Install") {
+                            appState.installOrUpdateVideoEngine()
+                        }
+                        .disabled(appState.isUpdatingVideoEngine)
+                    }
+                }
+
+                if let err = appState.videoEngineError {
+                    Text(err)
+                        .font(.caption)
+                        .foregroundStyle(.red)
                 }
             }
         }

@@ -7,6 +7,9 @@ struct FlumeApp: App {
     var body: some Scene {
         WindowGroup("Flume", id: "main") {
             ContentView(appState: appState)
+                .onOpenURL { url in
+                    appState.handleIncomingURL(url)
+                }
         }
         .defaultSize(width: 1040, height: 640)
 

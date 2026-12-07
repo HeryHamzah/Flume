@@ -67,6 +67,13 @@ final class AppState {
     var isInspectorPresented: Bool = true
     var isAddSheetPresented: Bool = false
     var pendingAddURLString: String = ""
+    var pendingAddFilename: String = ""
+    var pendingAddHeaders: [String: String] = [:]
+    var pendingAddKind: DownloadKind = .direct
+    private(set) var ipcServerPort: UInt16?
+    private(set) var isVideoEngineInstalled: Bool = false
+    private(set) var isUpdatingVideoEngine: Bool = false
+    private(set) var videoEngineError: String?
     var pendingDeleteIDs: Set<UUID> = []
     var isDeleteConfirmationPresented: Bool = false
     var pendingNonResumablePauseIDs: Set<UUID> = []
@@ -78,16 +85,21 @@ final class AppState {
 
     let coordinator: DownloadCoordinator
     let settings: SettingsStore
+    let ipcServer = LocalIPCServer()
+    let videoEngine = VideoEngineManager()
 
     @ObservationIgnored
     private var observationTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var ipcObservationTask: Task<Void, Never>?
     @ObservationIgnored
     private var notifiedCompletedIDs: Set<UUID> = []
 
     init(
         coordinator: DownloadCoordinator? = nil,
         defaultDestinationDirectory: URL? = nil,
-        settings: SettingsStore? = nil
+        settings: SettingsStore? = nil,
+        startIPCServer: Bool = true
     ) {
         let fm = FileManager.default
         let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -105,7 +117,8 @@ final class AppState {
         self.defaultDestinationDirectory = downloadsDir
         let resolvedCoordinator = coordinator ?? DownloadCoordinator(
             resumeStore: ResumeStore(stagingRoot: stagingRoot),
-            historyStore: HistoryStore(fileURL: historyURL)
+            historyStore: HistoryStore(fileURL: historyURL),
+            videoEngine: videoEngine
         )
         self.coordinator = resolvedCoordinator
 
@@ -118,6 +131,29 @@ final class AppState {
                 .map(\.id)
             self.notifiedCompletedIDs.formUnion(restoredCompleted)
             self.startObserving()
+        }
+        if startIPCServer {
+            syncIPCServer()
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            self.isVideoEngineInstalled = await self.videoEngine.isInstalled()
+        }
+    }
+
+    func installOrUpdateVideoEngine() {
+        guard !isUpdatingVideoEngine else { return }
+        isUpdatingVideoEngine = true
+        videoEngineError = nil
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await self.videoEngine.updateYTDLP()
+                self.isVideoEngineInstalled = true
+            } catch {
+                self.videoEngineError = error.localizedDescription
+            }
+            self.isUpdatingVideoEngine = false
         }
     }
 
@@ -203,11 +239,73 @@ final class AppState {
         isAddSheetPresented = true
     }
 
+    func syncIPCServer() {
+        ipcObservationTask?.cancel()
+        ipcObservationTask = nil
+
+        guard settings.browserIntegrationEnabled else {
+            ipcServerPort = nil
+            Task { await ipcServer.stop() }
+            return
+        }
+
+        let targetPort = UInt16(settings.browserIPCPort)
+        ipcObservationTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await ipcServer.start(port: targetPort)
+                let boundPort = await ipcServer.port
+                self.ipcServerPort = boundPort
+                let stream = await ipcServer.payloadStream()
+                for await payload in stream {
+                    guard !Task.isCancelled else { break }
+                    self.handleBrowserHandoff(payload)
+                }
+            } catch is CancellationError {
+                // Normal shutdown or port reconfiguration.
+            } catch {
+                self.ipcServerPort = nil
+                FlumeLog.network.error("LocalIPCServer failed on port \(targetPort): \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    func handleIncomingURL(_ url: URL) {
+        guard let payload = BrowserHandoffParser.parse(url: url) else {
+            FlumeLog.ui.warning("Ignored unsupported incoming URL scheme")
+            return
+        }
+        handleBrowserHandoff(payload)
+    }
+
+    func handleBrowserHandoff(_ payload: BrowserHandoffPayload) {
+        let isHLS = payload.url.pathExtension.lowercased() == "m3u8"
+        let resolvedKind = payload.kind ?? .direct
+        if settings.autoStartBrowserDownloads && !isHLS {
+            addDownload(
+                url: payload.url,
+                filename: payload.filename,
+                requestHeaders: payload.headers,
+                kind: resolvedKind
+            )
+            return
+        }
+
+        pendingAddURLString = payload.url.absoluteString
+        pendingAddFilename = payload.filename ?? ""
+        pendingAddHeaders = payload.headers
+        pendingAddKind = resolvedKind
+        isAddSheetPresented = true
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     func addDownload(
         url: URL,
         destinationDirectory: URL? = nil,
         filename: String? = nil,
-        categoryOverride: DownloadCategory? = nil
+        categoryOverride: DownloadCategory? = nil,
+        requestHeaders: [String: String] = [:],
+        kind: DownloadKind = .direct
     ) {
         let baseDest = destinationDirectory ?? defaultDestinationDirectory
         let bookmarkData: Data? = if let destinationDirectory {
@@ -232,6 +330,8 @@ final class AppState {
                 destinationDirectory: routedDest,
                 filename: filename,
                 destinationBookmarkData: bookmarkData,
+                requestHeaders: requestHeaders,
+                kind: kind,
                 startImmediately: true
             )
             FlumeLog.ui.info("Enqueued download \(id.uuidString, privacy: .public)")

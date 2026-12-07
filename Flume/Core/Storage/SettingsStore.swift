@@ -12,6 +12,9 @@ final class SettingsStore {
         static let routeByCategory = "flume.routeByCategory"
         static let notifyOnCompletion = "flume.notifyOnCompletion"
         static let destinationBookmark = "flume.destinationBookmark"
+        static let browserIntegrationEnabled = "flume.browserIntegrationEnabled"
+        static let browserIPCPort = "flume.browserIPCPort"
+        static let autoStartBrowserDownloads = "flume.autoStartBrowserDownloads"
     }
 
     private let defaults: UserDefaults
@@ -24,7 +27,10 @@ final class SettingsStore {
             Keys.defaultConnections: 4,
             Keys.globalSpeedLimitKBps: 0,
             Keys.routeByCategory: true,
-            Keys.notifyOnCompletion: true
+            Keys.notifyOnCompletion: true,
+            Keys.browserIntegrationEnabled: true,
+            Keys.browserIPCPort: Int(LocalIPCServer.defaultPort),
+            Keys.autoStartBrowserDownloads: false
         ])
     }
 
@@ -52,6 +58,27 @@ final class SettingsStore {
     var notifyOnCompletion: Bool {
         get { defaults.bool(forKey: Keys.notifyOnCompletion) }
         set { defaults.set(newValue, forKey: Keys.notifyOnCompletion) }
+    }
+
+    var browserIntegrationEnabled: Bool {
+        get { defaults.bool(forKey: Keys.browserIntegrationEnabled) }
+        set { defaults.set(newValue, forKey: Keys.browserIntegrationEnabled) }
+    }
+
+    var browserIPCPort: Int {
+        get {
+            let value = defaults.integer(forKey: Keys.browserIPCPort)
+            return value > 1023 && value <= 65535 ? value : Int(LocalIPCServer.defaultPort)
+        }
+        set {
+            let clamped = max(1024, min(65535, newValue))
+            defaults.set(clamped, forKey: Keys.browserIPCPort)
+        }
+    }
+
+    var autoStartBrowserDownloads: Bool {
+        get { defaults.bool(forKey: Keys.autoStartBrowserDownloads) }
+        set { defaults.set(newValue, forKey: Keys.autoStartBrowserDownloads) }
     }
 
     /// Resolves the user's actual MacBook `~/Downloads` folder even when running inside App Sandbox.

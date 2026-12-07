@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Flume Download Manager",
+  "version": "1.0.0",
+  "description": "Intercept browser downloads and grab HLS/MP4/WebM media streams with Flume for macOS.",
+  "permissions": [
+    "downloads",
+    "webRequest",
+    "cookies",
+    "tabs",
+    "contextMenus",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Flume Download Manager",
+    "default_popup": "popup.html"
+  }
+}

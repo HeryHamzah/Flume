@@ -15,6 +15,10 @@ struct AddDownloadSheet: View {
     @State private var probeError: String?
     @State private var isProbing = false
     @State private var probeTask: Task<Void, Never>?
+    @State private var requestHeaders: [String: String] = [:]
+    @State private var downloadKind: DownloadKind = .direct
+    @State private var hlsVariants: [HLSVariant] = []
+    @State private var selectedHLSVariantURL: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -79,6 +83,26 @@ struct AddDownloadSheet: View {
                         }
                     }
 
+                    if downloadKind == .page {
+                        Label("Social / Video Page (auto-extract best MP4)", systemImage: "film")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if !requestHeaders.isEmpty {
+                        Label("Includes browser cookies/headers", systemImage: "lock.shield")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if !hlsVariants.isEmpty {
+                        Picker("Quality Variant", selection: $selectedHLSVariantURL) {
+                            ForEach(hlsVariants) { variant in
+                                Text(variant.displayLabel).tag(Optional(variant.url))
+                            }
+                        }
+                    }
+
                     if isProbing {
                         HStack(spacing: 8) {
                             ProgressView()
@@ -109,7 +133,7 @@ struct AddDownloadSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) {
                     probeTask?.cancel()
-                    appState.pendingAddURLString = ""
+                    clearPendingState()
                     dismiss()
                 }
                 Button("Download", action: startDownload)
@@ -124,6 +148,16 @@ struct AddDownloadSheet: View {
                 urlText = appState.pendingAddURLString
                 appState.pendingAddURLString = ""
             }
+            if !appState.pendingAddFilename.isEmpty {
+                filenameText = appState.pendingAddFilename
+                appState.pendingAddFilename = ""
+            }
+            if !appState.pendingAddHeaders.isEmpty {
+                requestHeaders = appState.pendingAddHeaders
+                appState.pendingAddHeaders = [:]
+            }
+            downloadKind = appState.pendingAddKind
+            appState.pendingAddKind = .direct
             syncFilenameAndCategoryFromURL()
             if validatedURL != nil {
                 triggerProbe()
@@ -206,13 +240,62 @@ struct AddDownloadSheet: View {
 
     private func runProbe() async {
         guard let url = validatedURL else { return }
+        if downloadKind == .page {
+            if filenameText.isEmpty || filenameText == "download" {
+                filenameText = "video.mp4"
+            }
+            if !hasManualCategoryOverride {
+                selectedCategory = .media
+            }
+            return
+        }
         isProbing = true
         probeError = nil
+        hlsVariants = []
+        selectedHLSVariantURL = nil
+
+        if url.pathExtension.lowercased() == "m3u8" {
+            do {
+                let (text, finalURL) = try await HLSDownloadWorker.fetchPlaylistText(
+                    from: url,
+                    headers: requestHeaders,
+                    session: .shared
+                )
+                guard !Task.isCancelled else { return }
+                let parsed = try HLSPlaylistParser.parse(text, baseURL: finalURL)
+                if case .master(let variants) = parsed {
+                    hlsVariants = variants
+                    selectedHLSVariantURL = variants.first?.url
+                }
+                if filenameText.isEmpty || filenameText.lowercased().hasSuffix(".m3u8") {
+                    let base = (HTTPProber.extractFilename(contentDisposition: nil, url: finalURL) as NSString)
+                        .deletingPathExtension
+                    filenameText = (base.isEmpty ? "video" : base) + ".ts"
+                }
+                if !hasManualCategoryOverride {
+                    selectedCategory = .media
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                probeError = error.localizedDescription
+            }
+            isProbing = false
+            return
+        }
+
         do {
-            let result = try await HTTPProber().probe(url: url, allowRangeGetFallback: false)
+            let result = try await HTTPProber().probe(
+                url: url,
+                headers: requestHeaders,
+                allowRangeGetFallback: false
+            )
             guard !Task.isCancelled else { return }
             probeResult = result
-            filenameText = result.filename
+            if filenameText.isEmpty {
+                filenameText = result.filename
+            }
             if !hasManualCategoryOverride {
                 selectedCategory = DownloadCategory.infer(fromFilename: result.filename)
             }
@@ -226,16 +309,26 @@ struct AddDownloadSheet: View {
         isProbing = false
     }
 
+    private func clearPendingState() {
+        appState.pendingAddURLString = ""
+        appState.pendingAddFilename = ""
+        appState.pendingAddHeaders = [:]
+        appState.pendingAddKind = .direct
+    }
+
     private func startDownload() {
         guard let url = validatedURL else { return }
+        let targetURL = selectedHLSVariantURL ?? url
         let trimmedName = filenameText.trimmingCharacters(in: .whitespacesAndNewlines)
         appState.addDownload(
-            url: url,
+            url: targetURL,
             destinationDirectory: customDestinationDirectory,
             filename: trimmedName.isEmpty ? nil : trimmedName,
-            categoryOverride: selectedCategory
+            categoryOverride: selectedCategory,
+            requestHeaders: requestHeaders,
+            kind: downloadKind
         )
-        appState.pendingAddURLString = ""
+        clearPendingState()
         dismiss()
     }
 }

@@ -62,7 +62,7 @@ nonisolated enum DownloadCategory: String, Sendable, Codable, CaseIterable, Iden
             return .diskImages
         case "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "epub":
             return .documents
-        case "mp4", "mov", "mkv", "avi", "webm", "mp3", "m4a", "flac", "wav", "aac", "png", "jpg", "jpeg", "webp":
+        case "mp4", "mov", "mkv", "avi", "webm", "m3u8", "ts", "m4s", "mp3", "m4a", "flac", "wav", "aac", "png", "jpg", "jpeg", "webp":
             return .media
         default:
             return .other
@@ -87,6 +87,12 @@ nonisolated struct SegmentState: Sendable, Codable, Equatable, Identifiable, Has
     }
 }
 
+/// Whether a download targets a direct file/playlist URL or a web page extracted via `yt-dlp`.
+nonisolated enum DownloadKind: String, Sendable, Codable, Equatable, Hashable {
+    case direct
+    case page
+}
+
 /// Cross-actor value model representing a single download and its segments.
 nonisolated struct DownloadItem: Sendable, Codable, Equatable, Identifiable, Hashable {
     let id: UUID
@@ -105,6 +111,14 @@ nonisolated struct DownloadItem: Sendable, Codable, Equatable, Identifiable, Has
     let createdAt: Date
     var sha256: String?
     var destinationBookmarkData: Data?
+    var requestHeaders: [String: String]
+    var kind: DownloadKind
+
+    private enum CodingKeys: String, CodingKey {
+        case id, url, destinationDirectory, filename, category, totalBytes, downloadedBytes
+        case bytesPerSecond, status, etag, lastModified, supportsRanges, segments
+        case createdAt, sha256, destinationBookmarkData, requestHeaders, kind
+    }
 
     init(
         id: UUID = UUID(),
@@ -122,7 +136,9 @@ nonisolated struct DownloadItem: Sendable, Codable, Equatable, Identifiable, Has
         segments: [SegmentState] = [],
         createdAt: Date = Date(),
         sha256: String? = nil,
-        destinationBookmarkData: Data? = nil
+        destinationBookmarkData: Data? = nil,
+        requestHeaders: [String: String] = [:],
+        kind: DownloadKind = .direct
     ) {
         self.id = id
         self.url = url
@@ -140,10 +156,50 @@ nonisolated struct DownloadItem: Sendable, Codable, Equatable, Identifiable, Has
         self.createdAt = createdAt
         self.sha256 = sha256
         self.destinationBookmarkData = destinationBookmarkData
+        self.requestHeaders = requestHeaders
+        self.kind = kind
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        url = try container.decode(URL.self, forKey: .url)
+        destinationDirectory = try container.decode(URL.self, forKey: .destinationDirectory)
+        filename = try container.decode(String.self, forKey: .filename)
+        category = try container.decode(DownloadCategory.self, forKey: .category)
+        totalBytes = try container.decodeIfPresent(Int64.self, forKey: .totalBytes)
+        downloadedBytes = try container.decode(Int64.self, forKey: .downloadedBytes)
+        bytesPerSecond = try container.decode(Double.self, forKey: .bytesPerSecond)
+        status = try container.decode(DownloadStatus.self, forKey: .status)
+        etag = try container.decodeIfPresent(String.self, forKey: .etag)
+        lastModified = try container.decodeIfPresent(String.self, forKey: .lastModified)
+        supportsRanges = try container.decode(Bool.self, forKey: .supportsRanges)
+        segments = try container.decode([SegmentState].self, forKey: .segments)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        sha256 = try container.decodeIfPresent(String.self, forKey: .sha256)
+        destinationBookmarkData = try container.decodeIfPresent(Data.self, forKey: .destinationBookmarkData)
+        requestHeaders = try container.decodeIfPresent([String: String].self, forKey: .requestHeaders) ?? [:]
+        kind = try container.decodeIfPresent(DownloadKind.self, forKey: .kind) ?? .direct
     }
 
     var progress: Double? {
         guard let totalBytes, totalBytes > 0 else { return nil }
         return min(1.0, max(0.0, Double(downloadedBytes) / Double(totalBytes)))
+    }
+
+    var isHLSPlaylist: Bool {
+        url.pathExtension.lowercased() == "m3u8"
+    }
+
+    /// Strips sensitive auth headers (`Cookie`, `Authorization`) once a download completes so
+    /// persisted history never retains credentials longer than needed for pause/resume.
+    func sanitizedForHistory() -> DownloadItem {
+        guard status == .completed, !requestHeaders.isEmpty else { return self }
+        var copy = self
+        copy.requestHeaders = requestHeaders.filter { key, _ in
+            let lower = key.lowercased()
+            return lower != "cookie" && lower != "authorization"
+        }
+        return copy
     }
 }

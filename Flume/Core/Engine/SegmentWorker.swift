@@ -68,6 +68,7 @@ nonisolated enum SegmentWorker {
         segment: SegmentState,
         from url: URL,
         to fileURL: URL,
+        headers: [String: String] = [:],
         supportsRanges: Bool,
         hasKnownLength: Bool,
         session: URLSession,
@@ -80,6 +81,9 @@ nonisolated enum SegmentWorker {
 
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
+        for (key, value) in headers where key.lowercased() != "range" {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
 
         let resumeOffset: Int64
         if supportsRanges {

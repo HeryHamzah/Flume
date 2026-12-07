@@ -34,9 +34,16 @@ nonisolated struct HTTPProber: Sendable {
         self.session = session
     }
 
-    func probe(url: URL, allowRangeGetFallback: Bool = true) async throws -> HTTPProbeResult {
+    func probe(
+        url: URL,
+        headers: [String: String] = [:],
+        allowRangeGetFallback: Bool = true
+    ) async throws -> HTTPProbeResult {
         var headRequest = URLRequest(url: url)
         headRequest.httpMethod = "HEAD"
+        for (key, value) in headers where key.lowercased() != "range" {
+            headRequest.setValue(value, forHTTPHeaderField: key)
+        }
 
         let (_, response) = try await session.data(for: headRequest)
         guard let http = response as? HTTPURLResponse else {
@@ -48,7 +55,7 @@ nonisolated struct HTTPProber: Sendable {
             guard allowRangeGetFallback else {
                 throw HTTPProbeError.httpStatus(http.statusCode)
             }
-            return try await probeWithRangeGet(url: url)
+            return try await probeWithRangeGet(url: url, headers: headers)
         }
 
         guard (200...299).contains(http.statusCode) else {
@@ -63,7 +70,7 @@ nonisolated struct HTTPProber: Sendable {
         // When HEAD succeeds without an explicit Accept-Ranges header (e.g. Cloudflare Workers/proxies),
         // verify 206 support with a 1-byte Range GET unless disabled (e.g. preview) or HTML.
         if allowRangeGetFallback, acceptRangesHeader == nil, !isHTML {
-            if let rangeResult = try? await probeWithRangeGet(url: url) {
+            if let rangeResult = try? await probeWithRangeGet(url: url, headers: headers) {
                 return HTTPProbeResult(
                     resolvedURL: rangeResult.resolvedURL,
                     filename: rangeResult.filename,
@@ -78,9 +85,12 @@ nonisolated struct HTTPProber: Sendable {
         return headResult
     }
 
-    private func probeWithRangeGet(url: URL) async throws -> HTTPProbeResult {
+    private func probeWithRangeGet(url: URL, headers: [String: String] = [:]) async throws -> HTTPProbeResult {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
+        for (key, value) in headers where key.lowercased() != "range" {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
 
         let (bytes, response) = try await session.bytes(for: request)
