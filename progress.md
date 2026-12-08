@@ -120,3 +120,28 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 - Exported Chrome MV3 extension icons (`icon-{16,32,48,128}.png`) via `ictool` and added monochrome `flume-mark.svg` to `BrowserExtensions/chrome-mv3/icons/`.
 - Wired extension icons into `manifest.json`, floating `"Download with Flume"` pill button in `content.js`, and popup header + download buttons (`popup.html`, `popup.css`, `popup.js`).
 - **Verification:** `bash scripts/init.sh` (Debug build + 43/43 `FlumeTests` passing); verified `AppIcon.icns`, `Assets.car`, and `CFBundleIconName = AppIcon` inside `Flume.app`.
+
+## 2026-12-07 — README Installation & Usage Guide (`34c38ee`)
+- Rewrote `README.md` with installation instructions, ad-hoc Gatekeeper first-launch notes, browser extension setup, and feature usage guide.
+
+## 2026-12-08 — Universal DMG Packaging & Extension Offline Handoff UX (`687865c`, `ea8ec11`)
+- Added `scripts/package-dmg.sh` to run `FlumeTests`, build a Universal (`arm64` + `x86_64`) Release `Flume.app` with ad-hoc signing (`codesign`), package a compressed `Flume-<version>.dmg` + `.sha256` checksum, and optionally publish GitHub Releases via `gh release create`; added `dist/`, `*.dmg`, and `*.dmg.sha256` to `.gitignore`.
+- Added `BrowserExtensions/chrome-mv3/handoff.{html,js,css}` so `flume://` fallback opens a guided handoff tab that polls `http://127.0.0.1:<port>/health`, reports when `Flume.app` is not running/installed, and offers a `Download in Chrome Instead` fallback.
+- Added a 1200ms `AbortController` timeout and `allowSchemeFallback` flag in `BrowserExtensions/chrome-mv3/background.js`, and removed the `webRequest` permission and `Detected Media` sniffing UI from `manifest.json`, `background.js`, and `popup.{html,css,js}`.
+
+## 2026-12-08 — Bundled MV3 Extension, In-App Setup & README Screenshots (`bf3b5a2`, `2c7a9b4`, `5520e09`)
+- Bundled `BrowserExtensions/chrome-mv3` inside `Flume.app` (`Flume.xcodeproj/project.pbxproj`) and added `BrowserExtensionInstaller` (`Flume/Core/Integration/BrowserExtensionInstaller.swift`) to export the extension into a user-accessible `Flume Extension` folder and detect installed/running Chromium browsers (`Chrome`, `Brave`, `Arc`, `Edge`, `Vivaldi`).
+- Added `SettingsTab` (`Flume/App/AppState.swift`) and simplified in-app extension onboarding in `MainWindowView.swift`, `SettingsView.swift`, and `scripts/package-dmg.sh` release notes, plus unit tests in `FlumeTests/Core/BrowserExtensionInstallerTests.swift`.
+- Added app and browser extension preview screenshots in `docs/images/{app-main-window,app-add-download,extension-instagram,extension-youtube}.jpg` and linked them in `README.md`.
+
+## 2026-12-08 — Security Hardening (`v1.0.0`) & MIT License (`98acfd3`, `e8915dd`)
+- Hardened `LocalIPCServer` (`Flume/Core/Integration/LocalIPCServer.swift`) and `BrowserExtensions/chrome-mv3/background.js`: replaced `Access-Control-Allow-Origin: *` with extension-origin validation (`chrome-extension://`, `safari-web-extension://`, `moz-extension://`) and required `X-Flume-Extension: 1` + allowed `Origin` on `POST /v1/download`.
+- Added `ResumeStore.sanitizeFilename(_:)` (`Flume/Core/Storage/ResumeStore.swift`) and path-prefix containment in `resolveUniqueDestination`, `DownloadCoordinator.addDownload`, and `BrowserHandoffParser` to prevent directory traversal.
+- Hardened `VideoEngineManager` (`Flume/Core/Media/VideoEngineManager.swift`) with `BinarySpec` verification: `yt-dlp_macos` is verified against `SHA2-256SUMS` and `SecStaticCodeCheckValidity`, and `ffmpeg-static` (`b6.1.1`) is verified against pinned `arm64`/`x86_64` SHA-256 hashes.
+- Added security unit tests in `BrowserHandoffTests.swift`, `ResumeStoreTests.swift`, and `VideoEngineManagerTests.swift`.
+- Added MIT `LICENSE` and centered app icon header to `README.md`.
+
+## 2026-12-08 — Harness Enforcement & Task Tracking Rules
+- Updated `AGENTS.md` (`Default Workflow Triggers`) to require `feature_list.json` entries for new planned features beyond `F001`–`F009` and `progress.md` updates for ad-hoc tasks (bugfix, security, packaging, refactor, significant docs).
+- Added `.agents/hooks/progress-guard.sh` and registered it as a `Stop` hook in `.agents/hooks.json` so turns modifying `Flume/`, `FlumeTests/`, `FlumeUITests/`, `BrowserExtensions/`, `scripts/`, or `Flume.xcodeproj/` without updating `progress.md` are prompted to log before stopping.
+- **Verification:** Validated `.agents/hooks.json` JSON syntax and tested `.agents/hooks/progress-guard.sh` against `NO_TOOL_CALL` (`continuationActive: false` and `true`).

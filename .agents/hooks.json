@@ -21,5 +21,14 @@
         ]
       }
     ]
+  },
+  "progress-guard": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./hooks/progress-guard.sh",
+        "timeout": 5
+      }
+    ]
   }
 }

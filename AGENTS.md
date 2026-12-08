@@ -12,7 +12,9 @@ Flume is a native macOS download manager (IDM-style multi-connection accelerator
 ## Default Workflow Triggers
 
 - **New feature / unclear idea:** Start with `grill-me` (or `grill-with-docs`) before writing code or specs.
+- **New planned feature (beyond existing `F00X`):** Add a new `F0XX` entry (`"passes": false`) to `feature_list.json` before implementing, then update `"passes": true` + `evidence` and append to `progress.md` when verified.
 - **`kerjakan F00X`:** Run `tdd` + domain skill (`swift-concurrency` / `swiftui-expert-skill` + `no-ai-design-slop`) → verify build & tests → `code-review` → update `feature_list.json` & `progress.md`.
+- **Ad-hoc task (bugfix, security, packaging, refactor, significant docs):** Append a concise entry to `progress.md` before finishing; `.agents/hooks/progress-guard.sh` (`Stop` hook) enforces this whenever code/extension/script files change.
 
 ## Startup Rules (Every Session)
 
