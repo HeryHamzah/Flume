@@ -1,6 +1,8 @@
-# Flume
-
-A native macOS download manager and media grabber inspired by Internet Download Manager (IDM), engineered with Swift, SwiftUI, and Swift Concurrency.
+<div align="center">
+  <img src="BrowserExtensions/chrome-mv3/icons/icon-128.png" width="96" height="96" alt="Flume App Icon" />
+  <h1>Flume</h1>
+  <p>A native macOS download manager and media grabber inspired by Internet Download Manager (IDM), engineered with Swift, SwiftUI, and Swift Concurrency.</p>
+</div>
 
 | Main Window & Inspector | Add Download |
 | :---: | :---: |
@@ -223,3 +225,9 @@ Available flags: `--version <ver>`, `--output <dir>`, `--skip-tests`, `--release
 - [docs/DESIGN.md](docs/DESIGN.md) — Native macOS SwiftUI design system
 - [docs/RELIABILITY.md](docs/RELIABILITY.md) — Logging, crash-safe resume, and test harness rules
 - [docs/TECH_DEBT.md](docs/TECH_DEBT.md) — Known limitations, trade-offs, and maintenance register
+
+---
+
+## License
+
+Flume is released under the [MIT License](LICENSE).
