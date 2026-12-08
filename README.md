@@ -68,12 +68,15 @@ A native macOS download manager and media grabber inspired by Internet Download 
 
 ## Browser Extension Setup (Chrome / Chromium)
 
-Flume includes a Manifest V3 extension in `BrowserExtensions/chrome-mv3/` for Google Chrome, Brave, Arc, Edge, and other Chromium browsers:
+Flume bundles its Manifest V3 extension inside `Flume.app` for Google Chrome, Brave, Arc, Edge, and Vivaldi — no repository clone required:
 
-1. Open `chrome://extensions/` (or your browser's extensions page).
-2. Enable **Developer mode** (toggle in the top-right corner).
-3. Click **Load unpacked** and select the `BrowserExtensions/chrome-mv3` directory inside your cloned `Flume` repository.
-4. Pin the **Flume Download Manager** icon to your browser toolbar.
+1. Open **Settings** in Flume (click the **Settings** gear icon in the toolbar, press `⌘,`, or click **Open Browser Setup** in the sidebar) and select the **Browser** tab.
+2. Click **Copy Link & Open Chrome** (or your detected Chromium browser), then paste (`⌘V`) `chrome://extensions` into the address bar.
+3. Turn on **Developer mode** (top-right switch), then **refresh the tab (`⌘R`)** so the page accepts drag-and-drop.
+4. Click **Open Extension Folder** in Flume, then drag the **`Flume Extension`** folder into that browser tab.
+5. Pin the **Flume Download Manager** icon to your browser toolbar.
+
+> **From Source (Developers):** You can also click **Load unpacked** on `chrome://extensions` and select `BrowserExtensions/chrome-mv3/` from the cloned repository.
 
 **How it connects:**
 - When **Flume.app** is running, the extension sends download payloads (including `Cookie`, `Referer`, and `User-Agent` headers) to Flume's local IPC server (`http://127.0.0.1:49152`).
@@ -89,7 +92,7 @@ Flume includes a Manifest V3 extension in `BrowserExtensions/chrome-mv3/` for Go
 No Homebrew or manual Terminal installation is required. For MSE/DASH social video sites (such as YouTube, Instagram, or TikTok):
 
 - Flume automatically downloads `yt-dlp_macos` (from `yt-dlp/yt-dlp` GitHub Releases) and a static `ffmpeg` binary (from `eugeneware/ffmpeg-static` GitHub Releases for `arm64`/`x64`) into `~/Library/Application Support/Flume/bin/` on first page-video download.
-- You can also install or update them anytime via **Flume → Settings (`⌘,`) → Browser → Video Engine → Install / Update**.
+- You can also install or update them anytime via **Flume → Settings (`⌘,`) → Browser → Video Downloads → Install / Update**.
 
 ---
 

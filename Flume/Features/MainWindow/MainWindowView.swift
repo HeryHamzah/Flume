@@ -3,6 +3,9 @@ import SwiftUI
 /// Primary macOS window combining sidebar filters, sortable `Table`, toolbar actions, and trailing inspector.
 struct MainWindowView: View {
     @Bindable var appState: AppState
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage("flume.didDismissBrowserBanner") private var didDismissBrowserBanner = false
+    @AppStorage("flume.browserIntegrationEnabled") private var browserIntegrationEnabled = true
     @State private var isDropTargeted: Bool = false
 
     var body: some View {
@@ -61,6 +64,13 @@ struct MainWindowView: View {
                 }
                 .keyboardShortcut("i", modifiers: .command)
                 .help("Toggle Inspector (⌘I)")
+
+                Button {
+                    openSettings()
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .help("Settings (⌘,)")
             }
         }
         .sheet(isPresented: $appState.isAddSheetPresented) {
@@ -149,31 +159,78 @@ struct MainWindowView: View {
     }
 
     private var sidebar: some View {
-        List(selection: $appState.selectedFilter) {
-            Section("Transfers") {
-                ForEach([
-                    SidebarFilter.all,
-                    .downloading,
-                    .completed,
-                    .paused,
-                    .failed
-                ]) { filter in
-                    Label(filter.title, systemImage: sidebarIcon(for: filter))
-                        .badge(appState.count(for: filter))
-                        .tag(filter)
+        VStack(spacing: 0) {
+            List(selection: $appState.selectedFilter) {
+                Section("Transfers") {
+                    ForEach([
+                        SidebarFilter.all,
+                        .downloading,
+                        .completed,
+                        .paused,
+                        .failed
+                    ]) { filter in
+                        Label(filter.title, systemImage: sidebarIcon(for: filter))
+                            .badge(appState.count(for: filter))
+                            .tag(filter)
+                    }
+                }
+
+                Section("Categories") {
+                    ForEach(DownloadCategory.allCases) { category in
+                        let filter = SidebarFilter.category(category)
+                        Label(category.displayName, systemImage: categoryIcon(for: category))
+                            .badge(appState.count(for: filter))
+                            .tag(filter)
+                    }
                 }
             }
 
-            Section("Categories") {
-                ForEach(DownloadCategory.allCases) { category in
-                    let filter = SidebarFilter.category(category)
-                    Label(category.displayName, systemImage: categoryIcon(for: category))
-                        .badge(appState.count(for: filter))
-                        .tag(filter)
-                }
+            if !didDismissBrowserBanner && browserIntegrationEnabled {
+                browserSetupBanner
             }
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
+    }
+
+    private var browserSetupBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 6) {
+                Label("Browser Extension", systemImage: "puzzlepiece.extension")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Button {
+                    didDismissBrowserBanner = true
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss")
+                .accessibilityLabel("Dismiss browser extension tip")
+            }
+
+            Text("Open Settings and follow the 3-step setup to catch browser downloads and web videos.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button("Open Browser Setup") {
+                appState.selectedSettingsTab = .browser
+                openSettings()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(.separator, lineWidth: 0.5)
+        )
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+        .padding(.top, 4)
     }
 
     private func sidebarIcon(for filter: SidebarFilter) -> String {

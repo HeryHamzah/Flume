@@ -3,6 +3,11 @@ import Foundation
 import Observation
 import OSLog
 
+/// Tab selection for the native Settings scene (`⌘,`).
+enum SettingsTab: Hashable {
+    case general, connections, network, browser
+}
+
 /// Sidebar filter selection for the main downloads window.
 enum SidebarFilter: Hashable, Identifiable {
     case all
@@ -65,6 +70,7 @@ final class AppState {
         didSet { recomputeFilteredDownloads() }
     }
     var isInspectorPresented: Bool = true
+    var selectedSettingsTab: SettingsTab = .general
     var isAddSheetPresented: Bool = false
     var pendingAddURLString: String = ""
     var pendingAddFilename: String = ""

@@ -27,7 +27,12 @@
 		94BDD39C30C1597C003BBBF3 /* Flume.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Flume.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		94BDD3A930C1597D003BBBF3 /* FlumeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FlumeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		94BDD3B330C1597D003BBBF3 /* FlumeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FlumeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		94BDD3F030C1597D003BBBF3 /* chrome-mv3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "chrome-mv3"; path = "BrowserExtensions/chrome-mv3"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
+
+/* Begin PBXBuildFile section */
+		94BDD3F130C1597D003BBBF3 /* chrome-mv3 in Resources */ = {isa = PBXBuildFile; fileRef = 94BDD3F030C1597D003BBBF3 /* chrome-mv3 */; };
+/* End PBXBuildFile section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		94BDD39E30C1597C003BBBF3 /* Flume */ = {
@@ -78,6 +83,7 @@
 				94BDD39E30C1597C003BBBF3 /* Flume */,
 				94BDD3AC30C1597D003BBBF3 /* FlumeTests */,
 				94BDD3B630C1597D003BBBF3 /* FlumeUITests */,
+				94BDD3F030C1597D003BBBF3 /* chrome-mv3 */,
 				94BDD39D30C1597C003BBBF3 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -212,6 +218,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				94BDD3F130C1597D003BBBF3 /* chrome-mv3 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

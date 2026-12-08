@@ -164,11 +164,26 @@ cat "$SHA_PATH"
 if [[ "$PUBLISH_RELEASE" == true ]]; then
   TAG="v${VERSION}"
   echo "Publishing GitHub Release ${TAG}..."
+  read -r -d '' RELEASE_NOTES <<'EOF' || true
+### Install Flume
+1. Open the `.dmg` and drag **Flume.app** to **Applications**.
+2. Because this release is ad-hoc signed, if macOS blocks opening the app, run:
+   ```sh
+   xattr -cr /Applications/Flume.app
+   ```
+
+### Browser Extension (Chrome / Brave / Arc / Edge)
+The extension is bundled inside **Flume.app** — no repository clone needed:
+1. Open **Flume** → **Settings** (gear icon or `⌘,`) → **Browser**.
+2. Click **Copy Link & Open**, paste (`⌘V`) in the address bar, turn on **Developer mode**, and refresh (`⌘R`).
+3. Click **Open Extension Folder** and drag **Flume Extension** into that browser tab.
+EOF
   RELEASE_ARGS=(
     "$TAG"
     "$DMG_PATH"
     "$SHA_PATH"
     --title "Flume ${TAG}"
+    --notes "$RELEASE_NOTES"
     --generate-notes
   )
   if [[ "$DRAFT_RELEASE" == true ]]; then
