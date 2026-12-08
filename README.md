@@ -68,7 +68,13 @@ A native macOS download manager and media grabber inspired by Internet Download 
 
 ## Browser Extension Setup (Chrome / Chromium)
 
-Flume bundles its Manifest V3 extension inside `Flume.app` for Google Chrome, Brave, Arc, Edge, and Vivaldi — no repository clone required:
+Flume bundles its Manifest V3 extension inside `Flume.app` for Google Chrome, Brave, Arc, Edge, and Vivaldi — no repository clone required. Once installed, Flume automatically catches browser downloads and adds a floating **Download with Flume** button on web videos (YouTube, Instagram, TikTok, Threads, and direct MP4/HLS streams):
+
+| YouTube | Instagram |
+| :---: | :---: |
+| ![Download with Flume on YouTube](docs/images/extension-youtube.jpg) | ![Download with Flume on Instagram](docs/images/extension-instagram.jpg) |
+
+**How to install:**
 
 1. Open **Settings** in Flume (click the **Settings** gear icon in the toolbar, press `⌘,`, or click **Open Browser Setup** in the sidebar) and select the **Browser** tab.
 2. Click **Copy Link & Open Chrome** (or your detected Chromium browser), then paste (`⌘V`) `chrome://extensions` into the address bar.
