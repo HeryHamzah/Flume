@@ -4,6 +4,9 @@
 xcuserdata/
 DerivedData/
 build/
+dist/
+*.dmg
+*.dmg.sha256
 *.moved-aside
 *.hmap
 *.ipa

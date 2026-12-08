@@ -184,6 +184,20 @@ Run the UI smoke test separately:
 xcodebuild test -project Flume.xcodeproj -scheme Flume -destination 'platform=macOS' -only-testing:FlumeUITests/FlumeUITests/testMainWindowAndAddSheetSmoke
 ```
 
+### Packaging & Releases (Maintainers)
+
+Use `scripts/package-dmg.sh` to run `FlumeTests`, build a Universal (`arm64` + `x86_64`) `Release` binary, apply ad-hoc signing (`codesign --sign -`), and generate a compressed `.dmg` with a `.sha256` checksum in `dist/`:
+
+```bash
+# Build Universal .dmg + .sha256 locally
+bash scripts/package-dmg.sh --version 1.0.0
+
+# Build and publish to GitHub Releases via gh CLI (or add --draft for a draft release)
+bash scripts/package-dmg.sh --version 1.0.0 --release
+```
+
+Available flags: `--version <ver>`, `--output <dir>`, `--skip-tests`, `--release`, `--draft`, and `-h` / `--help`.
+
 ---
 
 ## Documentation
