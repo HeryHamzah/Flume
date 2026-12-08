@@ -2,6 +2,10 @@
 
 A native macOS download manager and media grabber inspired by Internet Download Manager (IDM), engineered with Swift, SwiftUI, and Swift Concurrency.
 
+| Main Window & Inspector | Add Download |
+| :---: | :---: |
+| ![Flume Main Window](docs/images/app-main-window.jpg) | ![Flume Add Download](docs/images/app-add-download.jpg) |
+
 ---
 
 ## Requirements
