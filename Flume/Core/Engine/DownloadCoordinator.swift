@@ -167,7 +167,8 @@ actor DownloadCoordinator {
         kind: DownloadKind = .direct,
         startImmediately: Bool = true
     ) -> UUID {
-        let resolvedName = filename ?? HTTPProber.extractFilename(contentDisposition: nil, url: url)
+        let rawName = filename ?? HTTPProber.extractFilename(contentDisposition: nil, url: url)
+        let resolvedName = ResumeStore.sanitizeFilename(rawName)
         let item = DownloadItem(
             url: url,
             destinationDirectory: destinationDirectory,

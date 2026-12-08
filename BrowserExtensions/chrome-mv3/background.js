@@ -42,7 +42,10 @@ async function sendToFlume({ url, filename, pageUrl, kind, allowSchemeFallback =
   try {
     const resp = await fetch(`http://127.0.0.1:${ipcPort}/v1/download`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Flume-Extension": "1"
+      },
       body: JSON.stringify(payload),
       signal: controller.signal
     });

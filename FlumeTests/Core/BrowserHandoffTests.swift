@@ -53,15 +53,59 @@ struct BrowserHandoffTests {
         var postReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/download")!)
         postReq.httpMethod = "POST"
         postReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        postReq.setValue("chrome-extension://test-extension-id", forHTTPHeaderField: "Origin")
+        postReq.setValue("1", forHTTPHeaderField: "X-Flume-Extension")
         postReq.httpBody = try JSONEncoder().encode(expectedPayload)
 
         let (_, postResp) = try await URLSession.shared.data(for: postReq)
         let httpPost = try #require(postResp as? HTTPURLResponse)
         #expect(httpPost.statusCode == 202)
+        #expect(httpPost.value(forHTTPHeaderField: "Access-Control-Allow-Origin") == "chrome-extension://test-extension-id")
 
         var iterator = stream.makeAsyncIterator()
         let received = await iterator.next()
         #expect(received == expectedPayload)
+    }
+
+    @Test
+    func localIPCServerRejectsUntrustedOriginsAndMissingHeader() async throws {
+        let server = LocalIPCServer()
+        try await server.start(port: 0)
+        defer { Task { await server.stop() } }
+
+        let port = await server.port
+        let body = try JSONEncoder().encode(
+            BrowserHandoffPayload(url: URL(string: "https://example.com/payload.zip")!)
+        )
+
+        var evilOriginReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/download")!)
+        evilOriginReq.httpMethod = "POST"
+        evilOriginReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        evilOriginReq.setValue("https://evil.example", forHTTPHeaderField: "Origin")
+        evilOriginReq.setValue("1", forHTTPHeaderField: "X-Flume-Extension")
+        evilOriginReq.httpBody = body
+
+        let (_, evilResp) = try await URLSession.shared.data(for: evilOriginReq)
+        let httpEvil = try #require(evilResp as? HTTPURLResponse)
+        #expect(httpEvil.statusCode == 403)
+        #expect(httpEvil.value(forHTTPHeaderField: "Access-Control-Allow-Origin") == nil)
+
+        var missingHeaderReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/download")!)
+        missingHeaderReq.httpMethod = "POST"
+        missingHeaderReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        missingHeaderReq.setValue("chrome-extension://test-extension-id", forHTTPHeaderField: "Origin")
+        missingHeaderReq.httpBody = body
+
+        let (_, missingResp) = try await URLSession.shared.data(for: missingHeaderReq)
+        let httpMissing = try #require(missingResp as? HTTPURLResponse)
+        #expect(httpMissing.statusCode == 403)
+    }
+
+    @Test
+    func parsesFlumeSchemeSanitizesTraversalFilenames() throws {
+        let traversalURL = URL(string: "flume://download?url=https%3A%2F%2Fexample.com%2Fa.zip&filename=..%2F..%2F.zshrc")!
+        let parsed = try #require(BrowserHandoffParser.parse(url: traversalURL))
+        #expect(parsed.filename == ".zshrc")
     }
 
     @Test

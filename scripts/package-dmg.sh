@@ -165,18 +165,19 @@ if [[ "$PUBLISH_RELEASE" == true ]]; then
   TAG="v${VERSION}"
   echo "Publishing GitHub Release ${TAG}..."
   read -r -d '' RELEASE_NOTES <<'EOF' || true
-### Install Flume
-1. Open the `.dmg` and drag **Flume.app** to **Applications**.
-2. Because this release is ad-hoc signed, if macOS blocks opening the app, run:
-   ```sh
-   xattr -cr /Applications/Flume.app
-   ```
+---
 
-### Browser Extension (Chrome / Brave / Arc / Edge)
-The extension is bundled inside **Flume.app** — no repository clone needed:
-1. Open **Flume** → **Settings** (gear icon or `⌘,`) → **Browser**.
-2. Click **Copy Link & Open**, paste (`⌘V`) in the address bar, turn on **Developer mode**, and refresh (`⌘R`).
-3. Click **Open Extension Folder** and drag **Flume Extension** into that browser tab.
+<div align="center">
+  <img src="https://github.com/HeryHamzah/Flume/blob/main/BrowserExtensions/chrome-mv3/icons/icon-128.png?raw=true" width="96" alt="Flume" />
+  <h1>Flume</h1>
+</div>
+
+---
+
+<p align="center">
+  <em>A native macOS download manager and media grabber inspired by IDM.</em><br />
+  <sub>Requires macOS 26.5+ (Universal: Apple Silicon &amp; Intel) · <a href="https://github.com/HeryHamzah/Flume#installation">Installation &amp; Browser Extension Guide</a></sub>
+</p>
 EOF
   RELEASE_ARGS=(
     "$TAG"

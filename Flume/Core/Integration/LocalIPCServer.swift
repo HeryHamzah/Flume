@@ -160,59 +160,129 @@ actor LocalIPCServer {
         let parts = requestLine.split(separator: " ")
         let method = parts.first.map(String.init) ?? ""
         let path = parts.dropFirst().first.map(String.init) ?? ""
+        let headers = Self.parseHeaders(lines.dropFirst())
+        let origin = headers["origin"]
+        let allowedOrigin = origin.flatMap { Self.isAllowedExtensionOrigin($0) ? $0 : nil }
 
         if method == "OPTIONS" {
-            sendResponse(on: connection, status: "204 No Content", body: "")
+            if origin != nil, allowedOrigin == nil {
+                sendResponse(on: connection, status: "403 Forbidden", body: "{\"error\":\"forbidden origin\"}")
+                return
+            }
+            sendResponse(on: connection, status: "204 No Content", body: "", allowedOrigin: allowedOrigin)
             return
         }
 
         if method == "GET" && path == "/health" {
+            if origin != nil, allowedOrigin == nil {
+                sendResponse(on: connection, status: "403 Forbidden", body: "{\"error\":\"forbidden origin\"}")
+                return
+            }
             sendResponse(
                 on: connection,
                 status: "200 OK",
-                body: "{\"app\":\"Flume\",\"status\":\"ok\",\"port\":\(port)}"
+                body: "{\"app\":\"Flume\",\"status\":\"ok\",\"port\":\(port)}",
+                allowedOrigin: allowedOrigin
             )
             return
         }
 
         if method == "POST" && path == "/v1/download" {
+            guard let allowedOrigin, headers["x-flume-extension"] == "1" else {
+                FlumeLog.network.warning("Rejected unauthorized IPC download request")
+                sendResponse(on: connection, status: "403 Forbidden", body: "{\"error\":\"forbidden origin\"}")
+                return
+            }
             do {
-                let payload = try JSONDecoder().decode(BrowserHandoffPayload.self, from: body)
-                guard CategoryRouter.validateHTTPURL(payload.url.absoluteString) != nil else {
-                    sendResponse(on: connection, status: "400 Bad Request", body: "{\"error\":\"invalid url\"}")
+                let decoded = try JSONDecoder().decode(BrowserHandoffPayload.self, from: body)
+                guard CategoryRouter.validateHTTPURL(decoded.url.absoluteString) != nil else {
+                    sendResponse(
+                        on: connection,
+                        status: "400 Bad Request",
+                        body: "{\"error\":\"invalid url\"}",
+                        allowedOrigin: allowedOrigin
+                    )
                     return
                 }
+                let sanitizedName = decoded.filename.map { ResumeStore.sanitizeFilename($0) }
+                let payload = BrowserHandoffPayload(
+                    url: decoded.url,
+                    filename: sanitizedName,
+                    headers: decoded.headers,
+                    sourcePageURL: decoded.sourcePageURL,
+                    kind: decoded.kind
+                )
                 emit(payload)
                 FlumeLog.network.info("IPC accepted download handoff for \(payload.url.lastPathComponent, privacy: .public)")
-                sendResponse(on: connection, status: "202 Accepted", body: "{\"accepted\":true}")
+                sendResponse(
+                    on: connection,
+                    status: "202 Accepted",
+                    body: "{\"accepted\":true}",
+                    allowedOrigin: allowedOrigin
+                )
             } catch {
-                sendResponse(on: connection, status: "400 Bad Request", body: "{\"error\":\"invalid json\"}")
+                sendResponse(
+                    on: connection,
+                    status: "400 Bad Request",
+                    body: "{\"error\":\"invalid json\"}",
+                    allowedOrigin: allowedOrigin
+                )
             }
             return
         }
 
-        sendResponse(on: connection, status: "404 Not Found", body: "{\"error\":\"not found\"}")
+        sendResponse(on: connection, status: "404 Not Found", body: "{\"error\":\"not found\"}", allowedOrigin: allowedOrigin)
     }
 
-    private func sendResponse(on connection: NWConnection, status: String, body: String) {
+    private func sendResponse(on connection: NWConnection, status: String, body: String, allowedOrigin: String? = nil) {
         let bodyData = Data(body.utf8)
-        let headers = [
+        var headerLines = [
             "HTTP/1.1 \(status)",
             "Content-Type: application/json; charset=utf-8",
-            "Content-Length: \(bodyData.count)",
-            "Access-Control-Allow-Origin: *",
+            "Content-Length: \(bodyData.count)"
+        ]
+        if let allowedOrigin {
+            headerLines.append("Access-Control-Allow-Origin: \(allowedOrigin)")
+            headerLines.append("Vary: Origin")
+        }
+        headerLines.append(contentsOf: [
             "Access-Control-Allow-Methods: GET, POST, OPTIONS",
-            "Access-Control-Allow-Headers: Content-Type",
+            "Access-Control-Allow-Headers: Content-Type, X-Flume-Extension",
             "Connection: close",
             "",
             ""
-        ].joined(separator: "\r\n")
+        ])
+        let headers = headerLines.joined(separator: "\r\n")
 
         var responseData = Data(headers.utf8)
         responseData.append(bodyData)
         connection.send(content: responseData, completion: .contentProcessed { _ in
             connection.cancel()
         })
+    }
+
+    /// Only browser extension origins are permitted to call the local IPC server.
+    static func isAllowedExtensionOrigin(_ origin: String) -> Bool {
+        let lower = origin.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let allowedPrefixes = ["chrome-extension://", "moz-extension://", "safari-web-extension://"]
+        guard let prefix = allowedPrefixes.first(where: { lower.hasPrefix($0) }) else {
+            return false
+        }
+        let remainder = lower.dropFirst(prefix.count)
+        return !remainder.isEmpty && !remainder.contains("/") && !remainder.contains(" ")
+    }
+
+    private static func parseHeaders(_ lines: ArraySlice<String>) -> [String: String] {
+        var result: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty {
+                result[name] = value
+            }
+        }
+        return result
     }
 
     private static func parseContentLength(_ headerText: String) -> Int {

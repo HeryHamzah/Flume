@@ -48,7 +48,13 @@ nonisolated enum BrowserHandoffParser {
            let decoded = try? JSONDecoder().decode(BrowserHandoffPayload.self, from: data),
            CategoryRouter.validateHTTPURL(decoded.url.absoluteString) != nil
         {
-            return decoded
+            return BrowserHandoffPayload(
+                url: decoded.url,
+                filename: decoded.filename.map { ResumeStore.sanitizeFilename($0) },
+                headers: decoded.headers,
+                sourcePageURL: decoded.sourcePageURL,
+                kind: decoded.kind
+            )
         }
 
         if action == "download" || action.isEmpty {
@@ -57,7 +63,7 @@ nonisolated enum BrowserHandoffParser {
             else {
                 return nil
             }
-            let filename = queryValue("filename").flatMap { $0.isEmpty ? nil : $0 }
+            let filename = queryValue("filename").flatMap { $0.isEmpty ? nil : ResumeStore.sanitizeFilename($0) }
             var headers: [String: String] = [:]
             if let referer = queryValue("referer"), !referer.isEmpty {
                 headers["Referer"] = referer

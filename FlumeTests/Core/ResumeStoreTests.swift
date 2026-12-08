@@ -103,4 +103,31 @@ struct ResumeStoreTests {
         let nextNoExt = await store.resolveUniqueDestination(in: tempDir, filename: "README")
         #expect(nextNoExt.lastPathComponent == "README (1)")
     }
+
+    @Test("Path traversal filenames are sanitized within destination directory")
+    func pathTraversalFilenameIsSanitized() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appending(path: "flume-traversal-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = ResumeStore(stagingRoot: tempDir)
+        let cases = [
+            "../../.zshrc",
+            "../../../Library/LaunchAgents/evil.plist",
+            "..\\evil.sh",
+            "sub/dir/file.zip",
+            ".",
+            "..",
+            ""
+        ]
+
+        for rawName in cases {
+            let resolved = await store.resolveUniqueDestination(in: tempDir, filename: rawName)
+            #expect(resolved.deletingLastPathComponent().standardizedFileURL == tempDir.standardizedFileURL)
+            #expect(!resolved.lastPathComponent.contains("/"))
+            #expect(resolved.lastPathComponent != "..")
+            #expect(resolved.lastPathComponent != ".")
+        }
+    }
 }

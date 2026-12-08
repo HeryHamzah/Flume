@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		94BDD3F130C1597D003BBBF3 /* chrome-mv3 in Resources */ = {isa = PBXBuildFile; fileRef = 94BDD3F030C1597D003BBBF3 /* chrome-mv3 */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		94BDD3AA30C1597D003BBBF3 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -29,10 +33,6 @@
 		94BDD3B330C1597D003BBBF3 /* FlumeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FlumeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		94BDD3F030C1597D003BBBF3 /* chrome-mv3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "chrome-mv3"; path = "BrowserExtensions/chrome-mv3"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
-
-/* Begin PBXBuildFile section */
-		94BDD3F130C1597D003BBBF3 /* chrome-mv3 in Resources */ = {isa = PBXBuildFile; fileRef = 94BDD3F030C1597D003BBBF3 /* chrome-mv3 */; };
-/* End PBXBuildFile section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		94BDD39E30C1597C003BBBF3 /* Flume */ = {

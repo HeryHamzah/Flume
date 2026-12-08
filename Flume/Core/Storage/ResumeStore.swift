@@ -180,10 +180,32 @@ actor ResumeStore {
         return manifests
     }
 
+    /// Strips directory traversal components, separators, and control characters so a filename
+    /// cannot escape its destination folder.
+    nonisolated static func sanitizeFilename(_ raw: String) -> String {
+        let strippedControl = String(
+            raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+        )
+        let normalized = strippedControl
+            .replacingOccurrences(of: "\\", with: "/")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let leaf = URL(fileURLWithPath: normalized).lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if leaf.isEmpty || leaf == "." || leaf == ".." || leaf == "/" {
+            return "download"
+        }
+        return leaf
+    }
+
     /// Returns a collision-free destination URL in `directory` by appending ` (N)` before the extension.
     func resolveUniqueDestination(in directory: URL, filename: String) -> URL {
-        let sanitized = filename.isEmpty ? "download" : filename
-        let candidate = directory.appending(path: sanitized)
+        let baseDir = directory.standardizedFileURL
+        var sanitized = Self.sanitizeFilename(filename)
+        var candidate = baseDir.appending(path: sanitized).standardizedFileURL
+        if !candidate.path.hasPrefix(baseDir.path + "/") {
+            sanitized = "download"
+            candidate = baseDir.appending(path: sanitized).standardizedFileURL
+        }
         if !fileManager.fileExists(atPath: candidate.path) {
             return candidate
         }
@@ -195,7 +217,7 @@ actor ResumeStore {
         var counter = 1
         while true {
             let nextName = ext.isEmpty ? "\(stem) (\(counter))" : "\(stem) (\(counter)).\(ext)"
-            let nextURL = directory.appending(path: nextName)
+            let nextURL = baseDir.appending(path: nextName).standardizedFileURL
             if !fileManager.fileExists(atPath: nextURL.path) {
                 return nextURL
             }
