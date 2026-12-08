@@ -19,16 +19,10 @@
       <input type="checkbox" id="intercept-toggle" />
       <span>Intercept browser downloads</span>
     </label>
+    <p id="offline-note" class="offline-note" hidden>
+      Flume is closed — Chrome will handle downloads normally until Flume is running.
+    </p>
   </header>
-
-  <main class="section">
-    <div class="section-header">
-      <h2>Detected Media</h2>
-      <span id="media-count" class="count">0</span>
-    </div>
-    <ul id="media-list" class="media-list"></ul>
-    <p id="empty-state" class="empty">No HLS, MP4, or WebM streams detected on this tab yet.</p>
-  </main>
 
   <script src="popup.js"></script>
 </body>

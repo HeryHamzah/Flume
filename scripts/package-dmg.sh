@@ -106,6 +106,10 @@ fi
 
 DERIVED_DATA_DIR="build/dmg-derived-data"
 STAGING_DIR="build/dmg-staging"
+cleanup() {
+  rm -rf "$DERIVED_DATA_DIR" "$STAGING_DIR"
+}
+trap cleanup EXIT
 rm -rf "$DERIVED_DATA_DIR" "$STAGING_DIR"
 mkdir -p "$STAGING_DIR" "$OUTPUT_DIR"
 
@@ -166,7 +170,6 @@ if [[ "$PUBLISH_RELEASE" == true ]]; then
     "$SHA_PATH"
     --title "Flume ${TAG}"
     --generate-notes
-    --notes "Ad-hoc signed Universal build (Apple Silicon & Intel) for macOS 26.5+. See README for first-launch Gatekeeper instructions."
   )
   if [[ "$DRAFT_RELEASE" == true ]]; then
     RELEASE_ARGS+=(--draft)

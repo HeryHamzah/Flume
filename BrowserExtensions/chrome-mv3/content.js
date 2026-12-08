@@ -8,6 +8,8 @@
   let host = null;
   let shadow = null;
   let pill = null;
+  let pillLabel = null;
+  let flashTimer = null;
   let menu = null;
   let activeVideo = null;
   let hideTimer = null;
@@ -137,10 +139,10 @@
     icon.appendChild(upper);
     icon.appendChild(lower);
 
-    const label = document.createElement("span");
-    label.textContent = "Download with Flume";
+    pillLabel = document.createElement("span");
+    pillLabel.textContent = "Download with Flume";
     pill.appendChild(icon);
-    pill.appendChild(label);
+    pill.appendChild(pillLabel);
 
     menu = document.createElement("div");
     menu.className = "menu";
@@ -173,12 +175,13 @@
     (document.body || document.documentElement).appendChild(host);
   }
 
-  function flashPill(label) {
-    if (!pill) return;
-    const prev = "↓ Download with Flume";
-    pill.textContent = label;
-    setTimeout(() => {
-      if (pill) pill.textContent = prev;
+  function flashPill(text) {
+    if (!pillLabel) return;
+    if (flashTimer) clearTimeout(flashTimer);
+    pillLabel.textContent = text;
+    flashTimer = setTimeout(() => {
+      if (pillLabel) pillLabel.textContent = "Download with Flume";
+      flashTimer = null;
     }, 1500);
   }
 

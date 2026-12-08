@@ -18,7 +18,7 @@ A native macOS download manager and media grabber inspired by Internet Download 
 - **Crash-Safe Pause, Resume & History:** Persists segment byte offsets atomically in `.flumepart/manifest.json` (`tmp` + `fsync` + `replaceItemAt`) and download history in `Application Support/Flume/history.json`. Validates `ETag`, `Last-Modified`, and `Content-Length` before resuming and resolves filename collisions automatically (`file (1).ext`).
 - **Queue Scheduler, Retries & Speed Limiter:** Enforces `maxConcurrentDownloads` (1–8, default 3), retries transient `URLError` / `429` / `5xx` responses with exponential backoff, fails fast on fatal `4xx` errors, and throttles throughput with a token-bucket `SpeedLimiter`.
 - **Browser Integration & Video Grabber:**
-  - **Chrome / Chromium MV3 Extension (`BrowserExtensions/chrome-mv3/`):** Intercepts browser downloads, adds a **"Download with Flume"** context menu (links, video, audio), sniffs `HLS` (`.m3u8`), `MP4`, `WebM`, and `MOV` streams, and shows a floating **"Download with Flume"** overlay on web videos.
+  - **Chrome / Chromium MV3 Extension (`BrowserExtensions/chrome-mv3/`):** Intercepts browser downloads, adds a **"Download with Flume"** context menu (links, video, audio), and shows a floating **"Download with Flume"** overlay on web videos.
   - **Hybrid Handoff:** Sends URL, filename, `Cookie`, `Referer`, and `User-Agent` headers over loopback HTTP IPC (`127.0.0.1:49152`), falling back automatically to the `flume://` URL scheme when `Flume.app` is closed.
   - **Streaming & Social Media:** Pure-Swift HLS playlist parser & concurrent downloader (with quality variant selection), pure-Swift Threads video extractor, and auto-managed `yt-dlp` + `ffmpeg` support for YouTube, Instagram, TikTok, and other sites.
 - **Native macOS UI:**
@@ -30,16 +30,19 @@ A native macOS download manager and media grabber inspired by Internet Download 
 
 ## Installation
 
-### Option 1: Download Prebuilt App (GitHub Releases — Coming Soon)
+### Option 1: Download Prebuilt App (GitHub Releases)
 
-> Prebuilt `.dmg` binaries will be published on the [Releases](https://github.com/HeryHamzah/Flume/releases) page.
+> Download the latest `.dmg` from the [Releases](https://github.com/HeryHamzah/Flume/releases) page.
 
 1. Download the latest `Flume.dmg` from **Releases**.
 2. Open the `.dmg` and drag **Flume.app** into your **Applications** folder.
-3. **First launch (if not yet Apple-notarized):** macOS Gatekeeper may block an unsigned build. Right-click `Flume.app` in **Applications** → click **Open** → confirm **Open** (or go to **System Settings → Privacy & Security → Open Anyway**). Alternatively, remove the quarantine attribute in Terminal:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Flume.app
-   ```
+3. **First launch (expected Gatekeeper prompt):** Because this build is not Apple-notarized yet, macOS will display **""Flume" Not Opened — Apple could not verify "Flume" is free of malware…"** with **Move to Trash** and **Done** buttons:
+   1. Click **Done** (do **not** click *Move to Trash*).
+   2. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to *"Flume was blocked…"*.
+   3. Alternatively, remove the quarantine attribute once in Terminal:
+      ```bash
+      xattr -dr com.apple.quarantine /Applications/Flume.app
+      ```
 
 ### Option 2: Build from Source (Xcode / CLI)
 
@@ -75,7 +78,7 @@ Flume includes a Manifest V3 extension in `BrowserExtensions/chrome-mv3/` for Go
 **How it connects:**
 - When **Flume.app** is running, the extension sends download payloads (including `Cookie`, `Referer`, and `User-Agent` headers) to Flume's local IPC server (`http://127.0.0.1:49152`).
 - If Flume is not running, the extension falls back to `flume://download?...` to launch Flume automatically.
-- Use the extension popup to toggle **Intercept browser downloads** on/off or grab detected media streams on the active tab.
+- Use the extension popup to check connection status (`Connected` / `Flume Offline`) and toggle **Intercept browser downloads** on/off.
 
 > Safari Web Extension is not yet included.
 
@@ -100,7 +103,7 @@ No Homebrew or manual Terminal installation is required. For MSE/DASH social vid
 - **Browser Extension:**
   - Click any downloadable link to hand it off automatically (when interception is enabled).
   - Right-click any link, video, or audio element → **Download with Flume**.
-  - Hover over an embedded HTML5 video player and click the **"Download with Flume"** pill, or open the extension popup to pick from detected `HLS`/`MP4`/`WebM` streams.
+  - Hover over an embedded HTML5 video player and click the **"Download with Flume"** pill.
 - **URL Scheme:** Other tools or scripts can trigger Flume via `flume://download?url=<encoded-url>&filename=<optional>&referer=<optional>`.
 
 ### Keyboard Shortcuts & Table Actions
