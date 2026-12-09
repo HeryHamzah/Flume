@@ -5,7 +5,7 @@ import sys
 
 BLOCKED_PATTERNS = [
     (r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f?\s+(/|~/|\$HOME\b)", "Blocked destructive recursive delete targeting root or home."),
-    (r"\bgit\s+push\b.*(--force|-f)\b", "Force-pushing is blocked by Flume harness guardrails."),
+    (r"\bgit\s+push\b.*(--force|-f)\b", "Force-pushing is blocked by Rillport harness guardrails."),
     (r"\bgit\s+reset\s+--hard\b", "Hard git reset requires explicit confirmation."),
 ]
 

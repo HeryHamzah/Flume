@@ -8,14 +8,14 @@ usage() {
   cat <<'EOF'
 Usage: scripts/package-dmg.sh [options]
 
-Builds a Universal (arm64 + x86_64) Release build of Flume.app, applies ad-hoc
+Builds a Universal (arm64 + x86_64) Release build of Rillport.app, applies ad-hoc
 code signing, packages it into a compressed .dmg with an Applications symlink,
 and writes a .sha256 checksum file.
 
 Options:
   --version <ver>   Release version without leading 'v' (default: MARKETING_VERSION from Xcode)
   --output <dir>    Output directory for .dmg and .sha256 (default: dist)
-  --skip-tests      Skip running FlumeTests before packaging
+  --skip-tests      Skip running RillportTests before packaging
   --release         Upload .dmg and .sha256 to GitHub Releases via 'gh release create'
   --draft           Create the GitHub Release as a draft (use with --release)
   -h, --help        Show this help message
@@ -62,9 +62,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Strip optional leading 'v' so filenames stay consistent (Flume-1.0.0.dmg) and tags use v1.0.0.
+# Strip optional leading 'v' so filenames stay consistent (Rillport-1.0.0.dmg) and tags use v1.0.0.
 if [[ -z "$VERSION" ]]; then
-  VERSION="$(grep -m1 'MARKETING_VERSION' Flume.xcodeproj/project.pbxproj | sed -E 's/.*= *([^;]+);/\1/' | tr -d '[:space:]')"
+  VERSION="$(grep -m1 'MARKETING_VERSION' Rillport.xcodeproj/project.pbxproj | sed -E 's/.*= *([^;]+);/\1/' | tr -d '[:space:]')"
 fi
 VERSION="${VERSION#v}"
 if [[ -z "$VERSION" ]]; then
@@ -90,18 +90,18 @@ if [[ "$PUBLISH_RELEASE" == true ]]; then
   fi
 fi
 
-echo "=== Flume DMG Packager (v${VERSION}, Universal arm64 + x86_64, Ad-Hoc) ==="
+echo "=== Rillport DMG Packager (v${VERSION}, Universal arm64 + x86_64, Ad-Hoc) ==="
 
 if [[ "$SKIP_TESTS" == false ]]; then
-  echo "1/5 Running FlumeTests..."
+  echo "1/5 Running RillportTests..."
   xcodebuild test \
-    -project Flume.xcodeproj \
-    -scheme Flume \
+    -project Rillport.xcodeproj \
+    -scheme Rillport \
     -destination 'platform=macOS' \
-    -only-testing:FlumeTests \
+    -only-testing:RillportTests \
     -quiet
 else
-  echo "1/5 Skipping FlumeTests (--skip-tests)"
+  echo "1/5 Skipping RillportTests (--skip-tests)"
 fi
 
 DERIVED_DATA_DIR="build/dmg-derived-data"
@@ -113,10 +113,10 @@ trap cleanup EXIT
 rm -rf "$DERIVED_DATA_DIR" "$STAGING_DIR"
 mkdir -p "$STAGING_DIR" "$OUTPUT_DIR"
 
-echo "2/5 Building Flume.app (Release, arm64 + x86_64)..."
+echo "2/5 Building Rillport.app (Release, arm64 + x86_64)..."
 xcodebuild \
-  -project Flume.xcodeproj \
-  -scheme Flume \
+  -project Rillport.xcodeproj \
+  -scheme Rillport \
   -configuration Release \
   -destination 'generic/platform=macOS' \
   -derivedDataPath "$DERIVED_DATA_DIR" \
@@ -127,28 +127,28 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   build -quiet
 
-APP_PATH="${DERIVED_DATA_DIR}/Build/Products/Release/Flume.app"
+APP_PATH="${DERIVED_DATA_DIR}/Build/Products/Release/Rillport.app"
 if [[ ! -d "$APP_PATH" ]]; then
   echo "ERROR: Built app not found at '$APP_PATH'." >&2
   exit 1
 fi
 
 echo "3/5 Verifying architectures & applying ad-hoc signature..."
-lipo -info "${APP_PATH}/Contents/MacOS/Flume"
+lipo -info "${APP_PATH}/Contents/MacOS/Rillport"
 codesign --force --deep --sign - "$APP_PATH"
 codesign --verify --deep --strict "$APP_PATH"
 
 echo "4/5 Creating compressed DMG..."
-DMG_NAME="Flume-${VERSION}.dmg"
+DMG_NAME="Rillport-${VERSION}.dmg"
 DMG_PATH="${OUTPUT_DIR}/${DMG_NAME}"
 SHA_PATH="${DMG_PATH}.sha256"
 
-cp -R "$APP_PATH" "${STAGING_DIR}/Flume.app"
+cp -R "$APP_PATH" "${STAGING_DIR}/Rillport.app"
 ln -s /Applications "${STAGING_DIR}/Applications"
 
 rm -f "$DMG_PATH" "$SHA_PATH"
 hdiutil create \
-  -volname "Flume ${VERSION}" \
+  -volname "Rillport ${VERSION}" \
   -srcfolder "$STAGING_DIR" \
   -ov \
   -format UDZO \
@@ -168,22 +168,22 @@ if [[ "$PUBLISH_RELEASE" == true ]]; then
 ---
 
 <div align="center">
-  <img src="https://github.com/HeryHamzah/Flume/blob/main/BrowserExtensions/chrome-mv3/icons/icon-128.png?raw=true" width="96" alt="Flume" />
-  <h1>Flume</h1>
+  <img src="https://github.com/HeryHamzah/Rillport/blob/main/BrowserExtensions/chrome-mv3/icons/icon-128.png?raw=true" width="96" alt="Rillport" />
+  <h1>Rillport</h1>
 </div>
 
 ---
 
 <p align="center">
   <em>A native macOS download manager and media grabber inspired by IDM.</em><br />
-  <sub>Requires macOS 26.5+ (Universal: Apple Silicon &amp; Intel) · <a href="https://github.com/HeryHamzah/Flume#installation">Installation &amp; Browser Extension Guide</a></sub>
+  <sub>Requires macOS 26.5+ (Universal: Apple Silicon &amp; Intel) · <a href="https://github.com/HeryHamzah/Rillport#installation">Installation &amp; Browser Extension Guide</a></sub>
 </p>
 EOF
   RELEASE_ARGS=(
     "$TAG"
     "$DMG_PATH"
     "$SHA_PATH"
-    --title "Flume ${TAG}"
+    --title "Rillport ${TAG}"
     --notes "$RELEASE_NOTES"
     --generate-notes
   )

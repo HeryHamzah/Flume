@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "=== Flume Harness Init & Verification ==="
+echo "=== Rillport Harness Init & Verification ==="
 
 # 1. Toolchain checks
 for cmd in xcodebuild swift git; do
@@ -44,10 +44,10 @@ if next_f:
 fi
 
 # 4. Xcode Build & Unit Tests (macOS)
-echo "Building Flume (Debug)..."
-xcodebuild -project Flume.xcodeproj -scheme Flume -configuration Debug -destination 'platform=macOS' build -quiet
+echo "Building Rillport (Debug)..."
+xcodebuild -project Rillport.xcodeproj -scheme Rillport -configuration Debug -destination 'platform=macOS' build -quiet
 
-echo "Running FlumeTests..."
-xcodebuild test -project Flume.xcodeproj -scheme Flume -destination 'platform=macOS' -only-testing:FlumeTests -quiet
+echo "Running RillportTests..."
+xcodebuild test -project Rillport.xcodeproj -scheme Rillport -destination 'platform=macOS' -only-testing:RillportTests -quiet
 
 echo "=== Init OK ==="

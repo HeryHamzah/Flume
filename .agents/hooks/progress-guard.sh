@@ -5,12 +5,12 @@ import sys
 from pathlib import Path
 
 TRACKED_PREFIXES = (
-    "Flume/",
-    "FlumeTests/",
-    "FlumeUITests/",
+    "Rillport/",
+    "RillportTests/",
+    "RillportUITests/",
     "BrowserExtensions/",
     "scripts/",
-    "Flume.xcodeproj/",
+    "Rillport.xcodeproj/",
 )
 
 
@@ -62,7 +62,7 @@ def main() -> None:
                 {
                     "decision": "continue",
                     "reason": (
-                        "[Flume Harness] Code, extension, or script files were modified without "
+                        "[Rillport Harness] Code, extension, or script files were modified without "
                         "updating `progress.md` (and `feature_list.json` if a new feature was added/completed). "
                         "Append a concise entry to `progress.md` before finishing."
                     ),

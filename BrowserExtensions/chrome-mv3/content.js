@@ -1,6 +1,6 @@
 (() => {
-  if (window.__flumeVideoOverlayInstalled) return;
-  window.__flumeVideoOverlayInstalled = true;
+  if (window.__rillportVideoOverlayInstalled) return;
+  window.__rillportVideoOverlayInstalled = true;
 
   const MIN_VIDEO_WIDTH = 160;
   const MIN_VIDEO_HEIGHT = 100;
@@ -26,7 +26,7 @@
   function ensureOverlay() {
     if (host) return;
     host = document.createElement("div");
-    host.id = "flume-video-overlay-host";
+    host.id = "rillport-video-overlay-host";
     host.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483647;";
     shadow = host.attachShadow({ mode: "closed" });
 
@@ -121,26 +121,26 @@
 
     const svgNS = "http://www.w3.org/2000/svg";
     const icon = document.createElementNS(svgNS, "svg");
-    icon.setAttribute("viewBox", "216 200 598 598");
+    icon.setAttribute("viewBox", "220 200 584 584");
     icon.setAttribute("fill", "currentColor");
     icon.setAttribute("aria-hidden", "true");
 
     const upper = document.createElementNS(svgNS, "path");
     upper.setAttribute(
       "d",
-      "M 708 220 A 54 54 0 0 1 708 328 L 484 328 A 108 108 0 0 0 376 436 L 376 492 A 54 54 0 0 1 268 492 L 268 436 A 216 216 0 0 1 484 220 Z"
+      "M 276 764 L 276 384 A 164 164 0 0 1 440 220 L 584 220 A 164 164 0 0 1 748 384 L 748 408 L 644 408 L 644 384 A 60 60 0 0 0 584 324 L 440 324 A 60 60 0 0 0 380 384 L 380 660 Z"
     );
     const lower = document.createElementNS(svgNS, "path");
     lower.setAttribute("opacity", "0.88");
     lower.setAttribute(
       "d",
-      "M 692 416 A 54 54 0 0 1 692 524 L 616 524 A 56 56 0 0 0 560 580 L 560 624 L 612 624 A 24 24 0 0 1 629 665 L 523 771 A 24 24 0 0 1 489 771 L 383 665 A 24 24 0 0 1 400 624 L 452 624 L 452 580 A 164 164 0 0 1 616 416 Z"
+      "M 728 456 L 728 548 L 672 548 A 56 56 0 0 0 616 604 L 616 640 L 680 640 L 572.5 747.5 A 12 12 0 0 1 555.5 747.5 L 448 640 L 512 640 L 512 604 A 160 160 0 0 1 672 444 L 716 444 A 12 12 0 0 1 728 456 Z"
     );
     icon.appendChild(upper);
     icon.appendChild(lower);
 
     pillLabel = document.createElement("span");
-    pillLabel.textContent = "Download with Flume";
+    pillLabel.textContent = "Download with Rillport";
     pill.appendChild(icon);
     pill.appendChild(pillLabel);
 
@@ -180,7 +180,7 @@
     if (flashTimer) clearTimeout(flashTimer);
     pillLabel.textContent = text;
     flashTimer = setTimeout(() => {
-      if (pillLabel) pillLabel.textContent = "Download with Flume";
+      if (pillLabel) pillLabel.textContent = "Download with Rillport";
       flashTimer = null;
     }, 1500);
   }
@@ -250,7 +250,7 @@
     menu.style.display = "none";
     try {
       await chrome.runtime.sendMessage({
-        type: "SEND_TO_FLUME",
+        type: "SEND_TO_RILLPORT",
         payload: {
           url,
           filename,
@@ -258,7 +258,7 @@
           kind
         }
       });
-      flashPill("Sent to Flume ✓");
+      flashPill("Sent to Rillport ✓");
     } catch {
       flashPill("Reload tab ↻");
     }

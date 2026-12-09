@@ -1,6 +1,6 @@
-# AGENTS.md — Flume (macOS Download Manager)
+# AGENTS.md — Rillport (macOS Download Manager)
 
-Flume is a native macOS download manager (IDM-style multi-connection accelerator, queue scheduler, pause/resume engine) built with Swift and SwiftUI (`MACOSX_DEPLOYMENT_TARGET = 26.5`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`).
+Rillport is a native macOS download manager (IDM-style multi-connection accelerator, queue scheduler, pause/resume engine) built with Swift and SwiftUI (`MACOSX_DEPLOYMENT_TARGET = 26.5`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`).
 
 ## Communication & Clarification
 
@@ -53,10 +53,10 @@ Load the narrowest matching skill before executing:
 
 ## Architecture & Concurrency Boundaries
 
-- **UI Layer (`Flume/App/`, `Flume/Features/`):** SwiftUI views and `@MainActor` `@Observable` view models only. No direct `URLSession` sockets or raw `FileHandle` I/O inside views.
-- **Core Engine (`Flume/Core/`):** Pure Swift actors/services (`DownloadCoordinator`, `SegmentWorker`, `ResumeStore`, `SpeedLimiter`). Communicate with UI via `Sendable` snapshots/streams.
+- **UI Layer (`Rillport/App/`, `Rillport/Features/`):** SwiftUI views and `@MainActor` `@Observable` view models only. No direct `URLSession` sockets or raw `FileHandle` I/O inside views.
+- **Core Engine (`Rillport/Core/`):** Pure Swift actors/services (`DownloadCoordinator`, `SegmentWorker`, `ResumeStore`, `SpeedLimiter`). Communicate with UI via `Sendable` snapshots/streams.
 - **Strict Concurrency:** Respect `SWIFT_APPROACHABLE_CONCURRENCY = YES` and Swift 6 data-race safety. No `@unchecked Sendable` without a comment justifying why synchronization is guaranteed.
-- **Observability:** Use `os.Logger` with subsystem `"com.flume.app"` and explicit categories (`engine`, `network`, `storage`, `ui`). Do not leave `print()` statements in production code.
+- **Observability:** Use `os.Logger` with subsystem `"com.rillport.app"` and explicit categories (`engine`, `network`, `storage`, `ui`). Do not leave `print()` statements in production code.
 
 ## Anti-AI Slop Code Rules
 

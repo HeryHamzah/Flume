@@ -1,17 +1,17 @@
-# Architecture — Flume
+# Architecture — Rillport
 
 ## Target Source Layout
 
 ```text
-Flume/
+Rillport/
 ├── App/
-│   ├── FlumeApp.swift              # Scenes: WindowGroup, Settings, MenuBarExtra
+│   ├── RillportApp.swift              # Scenes: WindowGroup, Settings, MenuBarExtra
 │   └── AppState.swift              # @MainActor @Observable app-level coordination
 ├── Core/
 │   ├── Models/                     # Sendable value types (DownloadItem, SegmentState, Category)
 │   ├── Engine/                     # DownloadCoordinator actor, SegmentWorker, SpeedLimiter
 │   ├── Network/                    # HTTP probing, Range request execution, retry policy
-│   └── Storage/                    # Atomic resume manifest (.flumedownload) & file assembly
+│   └── Storage/                    # Atomic resume manifest (.rillportdownload) & file assembly
 ├── Features/
 │   ├── MainWindow/                 # NavigationSplitView, DownloadTableView, Toolbar
 │   ├── Inspector/                  # Segment progress bars, throughput chart, headers/logs
@@ -21,7 +21,7 @@ Flume/
 └── Shared/
     ├── Formatting/                 # ByteCount, speed, ETA formatters
     └── Logging/                    # os.Logger subsystem helpers
-FlumeTests/
+RillportTests/
 ├── Harness/                        # Deterministic local mock HTTP server (NWListener / URLProtocol)
 └── Core/                           # Engine, Range assembly, Resume, Limiter unit tests
 ```
@@ -41,6 +41,6 @@ Project settings use `SWIFT_VERSION = 5.0` with `SWIFT_APPROACHABLE_CONCURRENCY 
 ## Multi-Segment Download Lifecycle
 
 1. **Probe:** Resolve redirects, inspect `Content-Length`, `Accept-Ranges`, `ETag`, `Last-Modified`, and filename.
-2. **Allocate:** Create staging directory (`<filename>.flumepart/`) with `manifest.json` + segment byte ranges.
+2. **Allocate:** Create staging directory (`<filename>.rillportpart/`) with `manifest.json` + segment byte ranges.
 3. **Transfer:** Launch up to $N$ concurrent range tasks; flush completed byte offsets to manifest periodically.
 4. **Assemble & Verify:** Concatenate/verify contiguous byte coverage, compute optional SHA-256, atomically move to final destination (handling filename collisions `file (1).ext`), clean staging files.

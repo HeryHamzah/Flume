@@ -1,32 +1,32 @@
 {
-  "project": "Flume",
+  "project": "Rillport",
   "schema_version": 1,
   "features": [
     {
       "id": "F001",
       "category": "reliability",
       "title": "Deterministic Local Mock HTTP Test Harness",
-      "description": "Implement local mock HTTP server/protocol in FlumeTests/Harness supporting 206 Partial Content Range requests, non-range 200 fallback, ETag validation, mid-stream drops, and latency injection.",
+      "description": "Implement local mock HTTP server/protocol in RillportTests/Harness supporting 206 Partial Content Range requests, non-range 200 fallback, ETag validation, mid-stream drops, and latency injection.",
       "acceptance_criteria": [
         "Mock server serves seeded deterministic byte payloads",
         "Supports Range: bytes=start-end with 206 responses and Content-Range",
         "Simulates connection drops, ETag changes, and throttling"
       ],
       "passes": true,
-      "evidence": "FlumeTests/Harness/MockHTTPServer.swift + MockHTTPServerTests.swift (5/5 tests passing via scripts/init.sh)"
+      "evidence": "RillportTests/Harness/MockHTTPServer.swift + MockHTTPServerTests.swift (5/5 tests passing via scripts/init.sh)"
     },
     {
       "id": "F002",
       "category": "core",
       "title": "Domain Models, Logging & Atomic Resume Store",
-      "description": "Create Sendable DownloadItem/SegmentState models, os.Logger helpers (com.flume.app), and crash-safe atomic manifest persistence (.flumepart/manifest.json).",
+      "description": "Create Sendable DownloadItem/SegmentState models, os.Logger helpers (com.rillport.app), and crash-safe atomic manifest persistence (.rillportpart/manifest.json).",
       "acceptance_criteria": [
         "All cross-actor models conform to Sendable",
         "Atomic manifest write/read round-trips without partial corruption",
         "Unit tests verify manifest persistence and collision-safe filename resolution"
       ],
       "passes": true,
-      "evidence": "Flume/Core/Models/DownloadModels.swift, Flume/Shared/Logging/FlumeLog.swift, Flume/Core/Storage/ResumeStore.swift + ResumeStoreTests (4/4 tests passing via scripts/init.sh)"
+      "evidence": "Rillport/Core/Models/DownloadModels.swift, Rillport/Shared/Logging/RillportLog.swift, Rillport/Core/Storage/ResumeStore.swift + ResumeStoreTests (4/4 tests passing via scripts/init.sh)"
     },
     {
       "id": "F003",
@@ -39,7 +39,7 @@
         "Pause and resume preserves completed byte offsets and verifies ETag/Last-Modified"
       ],
       "passes": true,
-      "evidence": "Flume/Core/Network/HTTPProbe.swift, Flume/Core/Engine/SegmentWorker.swift, Flume/Core/Engine/DownloadCoordinator.swift + DownloadEngineTests (4/4 tests passing via scripts/init.sh)"
+      "evidence": "Rillport/Core/Network/HTTPProbe.swift, Rillport/Core/Engine/SegmentWorker.swift, Rillport/Core/Engine/DownloadCoordinator.swift + DownloadEngineTests (4/4 tests passing via scripts/init.sh)"
     },
     {
       "id": "F004",
@@ -52,7 +52,7 @@
         "Global/per-download speed limits cap throughput in mock harness tests"
       ],
       "passes": true,
-      "evidence": "Flume/Core/Network/RetryPolicy.swift, Flume/Core/Engine/SpeedLimiter.swift, Flume/Core/Engine/DownloadCoordinator.swift + SchedulerAndLimiterTests (3/3 tests passing via scripts/init.sh)"
+      "evidence": "Rillport/Core/Network/RetryPolicy.swift, Rillport/Core/Engine/SpeedLimiter.swift, Rillport/Core/Engine/DownloadCoordinator.swift + SchedulerAndLimiterTests (3/3 tests passing via scripts/init.sh)"
     },
     {
       "id": "F005",
@@ -65,7 +65,7 @@
         "Keyboard shortcuts (Cmd+N, Space, Cmd+I, Delete) work and pass audit-ai-design-slop"
       ],
       "passes": true,
-      "evidence": "Flume/App/AppState.swift, Flume/Shared/Formatting/DownloadFormatters.swift, Flume/Features/MainWindow/{MainWindowView,DownloadTableView}.swift, Flume/Features/Inspector/DownloadInspectorView.swift + FormattingAndStateTests (2/2 tests passing via scripts/init.sh)"
+      "evidence": "Rillport/App/AppState.swift, Rillport/Shared/Formatting/DownloadFormatters.swift, Rillport/Features/MainWindow/{MainWindowView,DownloadTableView}.swift, Rillport/Features/Inspector/DownloadInspectorView.swift + FormattingAndStateTests (2/2 tests passing via scripts/init.sh)"
     },
     {
       "id": "F006",
@@ -78,7 +78,7 @@
         "Extensions automatically map to Archives, Disk Images, Documents, Media, or Other"
       ],
       "passes": true,
-      "evidence": "Flume/Core/Storage/CategoryRouter.swift, Flume/Features/AddDownload/AddDownloadSheet.swift, Flume/Features/MainWindow/MainWindowView.swift + CategoryRouterTests (2/2 tests passing via scripts/init.sh)"
+      "evidence": "Rillport/Core/Storage/CategoryRouter.swift, Rillport/Features/AddDownload/AddDownloadSheet.swift, Rillport/Features/MainWindow/MainWindowView.swift + CategoryRouterTests (2/2 tests passing via scripts/init.sh)"
     },
     {
       "id": "F007",
@@ -91,7 +91,7 @@
         "Security-scoped destination folder selection works cleanly"
       ],
       "passes": true,
-      "evidence": "Flume/Core/Storage/SettingsStore.swift, Flume/Features/MenuBar/MenuBarExtraView.swift, Flume/Features/Settings/SettingsView.swift, Flume/FlumeApp.swift + SettingsStoreTests (2/2 tests passing via scripts/init.sh)"
+      "evidence": "Rillport/Core/Storage/SettingsStore.swift, Rillport/Features/MenuBar/MenuBarExtraView.swift, Rillport/Features/Settings/SettingsView.swift, Rillport/RillportApp.swift + SettingsStoreTests (2/2 tests passing via scripts/init.sh)"
     },
     {
       "id": "F008",
@@ -101,23 +101,23 @@
       "acceptance_criteria": [
         "Completed downloads can be revealed in Finder",
         "Optional SHA-256 comparison flags match/mismatch clearly",
-        "Full FlumeTests and FlumeUITests smoke suite passes"
+        "Full RillportTests and RillportUITests smoke suite passes"
       ],
       "passes": true,
-      "evidence": "Flume/Core/Storage/ChecksumVerifier.swift, Flume/Shared/Notifications/CompletionNotifier.swift, AppState/Inspector/Table Reveal in Finder + ChecksumVerifierTests (24/24 FlumeTests passing via scripts/init.sh) + FlumeUITests/testMainWindowAndAddSheetSmoke passing"
+      "evidence": "Rillport/Core/Storage/ChecksumVerifier.swift, Rillport/Shared/Notifications/CompletionNotifier.swift, AppState/Inspector/Table Reveal in Finder + ChecksumVerifierTests (24/24 RillportTests passing via scripts/init.sh) + RillportUITests/testMainWindowAndAddSheetSmoke passing"
     },
     {
       "id": "F009",
       "category": "integration",
       "title": "Browser Integration & Video Grabber",
-      "description": "Add browser integration (Chrome/Safari extension + flume:// URL scheme / local IPC handoff) to intercept downloads and detect/grab streaming media (HLS/DASH/MP4) like IDM.",
+      "description": "Add browser integration (Chrome/Safari extension + rillport:// URL scheme / local IPC handoff) to intercept downloads and detect/grab streaming media (HLS/DASH/MP4) like IDM.",
       "acceptance_criteria": [
-        "Browser clicks and intercepted downloads hand off URL, cookies/headers, and filename to Flume via local IPC or flume:// scheme",
-        "Media stream detection surfaces downloadable video/audio variants in Flume",
+        "Browser clicks and intercepted downloads hand off URL, cookies/headers, and filename to Rillport via local IPC or rillport:// scheme",
+        "Media stream detection surfaces downloadable video/audio variants in Rillport",
         "Automated tests verify IPC/URL-scheme handoff and stream parsing without breaking existing engine tests"
       ],
       "passes": true,
-      "evidence": "Flume/Core/Integration/{BrowserHandoff,LocalIPCServer}.swift, Flume/Core/Media/HLSPlaylistParser.swift, Flume/Core/Engine/HLSDownloadWorker.swift, BrowserExtensions/chrome-mv3/ + HLSPlaylistParserTests, HLSDownloadTests, BrowserHandoffTests (37/37 FlumeTests passing via scripts/init.sh)"
+      "evidence": "Rillport/Core/Integration/{BrowserHandoff,LocalIPCServer}.swift, Rillport/Core/Media/HLSPlaylistParser.swift, Rillport/Core/Engine/HLSDownloadWorker.swift, BrowserExtensions/chrome-mv3/ + HLSPlaylistParserTests, HLSDownloadTests, BrowserHandoffTests (37/37 RillportTests passing via scripts/init.sh)"
     }
   ]
 }

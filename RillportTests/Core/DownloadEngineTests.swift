@@ -1,0 +1,344 @@
+import Foundation
+import Testing
+@testable import Rillport
+
+@Suite("HTTP Probe & Multi-Segment Download Engine")
+struct DownloadEngineTests {
+    @Test("Splits range-capable file into N segments and assembles byte-identically (SHA-256 verified)")
+    func multiSegmentDownloadAndAssembly() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 256 * 1024, seed: 2026)
+        let expectedSHA256 = MockPayload.sha256Hex(of: payload)
+        await server.register(
+            path: "/multi.bin",
+            route: MockRoute(data: payload, etag: "\"multi-v1\"", supportsRanges: true)
+        )
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-f003-multi-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let destDir = tempRoot.appending(path: "Downloads", directoryHint: .isDirectory)
+        let stagingDir = tempRoot.appending(path: "Staging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = ResumeStore(stagingRoot: stagingDir)
+        let coordinator = DownloadCoordinator(
+            resumeStore: store,
+            defaultConnections: 4,
+            minimumSegmentSize: 16 * 1024
+        )
+
+        let id = await coordinator.enqueue(
+            url: baseURL.appending(path: "multi.bin"),
+            destinationDirectory: destDir
+        )
+        let completed = try await coordinator.waitForCompletion(id: id)
+
+        #expect(completed.status == .completed)
+        #expect(completed.segments.count == 4)
+        #expect(completed.downloadedBytes == Int64(payload.count))
+        #expect(completed.sha256 == expectedSHA256)
+
+        let outputURL = destDir.appending(path: completed.filename)
+        let diskData = try Data(contentsOf: outputURL)
+        #expect(MockPayload.sha256Hex(of: diskData) == expectedSHA256)
+    }
+
+    @Test("Falls back cleanly to single-stream download when server does not support ranges")
+    func nonRangeSingleStreamFallback() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 96 * 1024, seed: 77)
+        let expectedSHA256 = MockPayload.sha256Hex(of: payload)
+        await server.register(
+            path: "/single.bin",
+            route: MockRoute(
+                data: payload,
+                supportsRanges: false,
+                contentDispositionFilename: "legacy-installer.pkg"
+            )
+        )
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-f003-single-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let destDir = tempRoot.appending(path: "Downloads", directoryHint: .isDirectory)
+        let stagingDir = tempRoot.appending(path: "Staging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = ResumeStore(stagingRoot: stagingDir)
+        let coordinator = DownloadCoordinator(
+            resumeStore: store,
+            defaultConnections: 4,
+            minimumSegmentSize: 16 * 1024
+        )
+
+        let id = await coordinator.enqueue(
+            url: baseURL.appending(path: "single.bin"),
+            destinationDirectory: destDir
+        )
+        let completed = try await coordinator.waitForCompletion(id: id)
+
+        #expect(completed.status == .completed)
+        #expect(completed.supportsRanges == false)
+        #expect(completed.segments.count == 1)
+        #expect(completed.filename == "legacy-installer.pkg")
+        #expect(completed.category == .diskImages)
+        #expect(completed.sha256 == expectedSHA256)
+
+        let diskData = try Data(contentsOf: destDir.appending(path: "legacy-installer.pkg"))
+        #expect(MockPayload.sha256Hex(of: diskData) == expectedSHA256)
+    }
+
+    @Test("Pause and resume preserves completed byte offsets when ETag matches")
+    func pauseAndResumePreservesOffsets() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 128 * 1024, seed: 303)
+        let expectedSHA256 = MockPayload.sha256Hex(of: payload)
+        await server.register(
+            path: "/resumable.bin",
+            route: MockRoute(
+                data: payload,
+                etag: "\"stable-etag\"",
+                supportsRanges: true,
+                chunkDelay: .milliseconds(25),
+                chunkSize: 8 * 1024
+            )
+        )
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-f003-resume-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let destDir = tempRoot.appending(path: "Downloads", directoryHint: .isDirectory)
+        let stagingDir = tempRoot.appending(path: "Staging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = ResumeStore(stagingRoot: stagingDir)
+        let coordinator = DownloadCoordinator(
+            resumeStore: store,
+            defaultConnections: 2,
+            minimumSegmentSize: 16 * 1024
+        )
+
+        let id = await coordinator.enqueue(
+            url: baseURL.appending(path: "resumable.bin"),
+            destinationDirectory: destDir
+        )
+
+        // Wait until some bytes are downloaded, then pause.
+        for _ in 0..<40 {
+            if let snapshot = await coordinator.item(for: id), snapshot.downloadedBytes > 0 {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+
+        await coordinator.pause(id: id)
+        let paused = try #require(await coordinator.item(for: id))
+        #expect(paused.status == .paused)
+        let savedBytes = paused.downloadedBytes
+        #expect(savedBytes > 0)
+        #expect(savedBytes < Int64(payload.count))
+
+        // Speed up remaining transfer and resume.
+        await server.register(
+            path: "/resumable.bin",
+            route: MockRoute(data: payload, etag: "\"stable-etag\"", supportsRanges: true)
+        )
+        await coordinator.resume(id: id)
+        let completed = try await coordinator.waitForCompletion(id: id)
+
+        #expect(completed.status == .completed)
+        #expect(completed.sha256 == expectedSHA256)
+        let diskData = try Data(contentsOf: destDir.appending(path: completed.filename))
+        #expect(MockPayload.sha256Hex(of: diskData) == expectedSHA256)
+    }
+
+    @Test("Restarts cleanly when ETag changes between pause and resume")
+    func etagMismatchRestartsCleanly() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let oldPayload = MockPayload.deterministic(size: 128 * 1024, seed: 1)
+        let newPayload = MockPayload.deterministic(size: 128 * 1024, seed: 2)
+        let newSHA256 = MockPayload.sha256Hex(of: newPayload)
+
+        await server.register(
+            path: "/changing.bin",
+            route: MockRoute(
+                data: oldPayload,
+                etag: "\"v1\"",
+                supportsRanges: true,
+                chunkDelay: .milliseconds(25),
+                chunkSize: 8 * 1024
+            )
+        )
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-f003-etag-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let destDir = tempRoot.appending(path: "Downloads", directoryHint: .isDirectory)
+        let stagingDir = tempRoot.appending(path: "Staging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = ResumeStore(stagingRoot: stagingDir)
+        let coordinator = DownloadCoordinator(
+            resumeStore: store,
+            defaultConnections: 2,
+            minimumSegmentSize: 16 * 1024
+        )
+
+        let id = await coordinator.enqueue(
+            url: baseURL.appending(path: "changing.bin"),
+            destinationDirectory: destDir
+        )
+
+        for _ in 0..<40 {
+            if let snapshot = await coordinator.item(for: id), snapshot.downloadedBytes > 0 {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+
+        await coordinator.pause(id: id)
+
+        // Mutate server payload and ETag while paused.
+        await server.register(
+            path: "/changing.bin",
+            route: MockRoute(data: newPayload, etag: "\"v2\"", supportsRanges: true)
+        )
+
+        await coordinator.resume(id: id)
+        let completed = try await coordinator.waitForCompletion(id: id)
+
+        #expect(completed.status == .completed)
+        #expect(completed.etag == "\"v2\"")
+        #expect(completed.sha256 == newSHA256)
+        let diskData = try Data(contentsOf: destDir.appending(path: completed.filename))
+        #expect(MockPayload.sha256Hex(of: diskData) == newSHA256)
+    }
+
+    @Test("Failed download persists progress and resumes cleanly when connection recovers")
+    func failedDownloadResumesCleanly() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 128 * 1024, seed: 404)
+        let expectedSHA256 = MockPayload.sha256Hex(of: payload)
+        await server.register(
+            path: "/flaky.bin",
+            route: MockRoute(
+                data: payload,
+                etag: "\"flaky-etag\"",
+                supportsRanges: true,
+                dropAfterBytes: 48 * 1024,
+                chunkDelay: .milliseconds(5),
+                chunkSize: 16 * 1024
+            )
+        )
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-f003-failed-resume-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let destDir = tempRoot.appending(path: "Downloads", directoryHint: .isDirectory)
+        let stagingDir = tempRoot.appending(path: "Staging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = ResumeStore(stagingRoot: stagingDir)
+        let coordinator = DownloadCoordinator(
+            resumeStore: store,
+            defaultConnections: 2,
+            minimumSegmentSize: 16 * 1024,
+            retryPolicy: RetryPolicy(maxRetries: 0, baseDelay: .milliseconds(1), maxDelay: .milliseconds(5))
+        )
+
+        let id = await coordinator.enqueue(
+            url: baseURL.appending(path: "flaky.bin"),
+            destinationDirectory: destDir
+        )
+
+        do {
+            _ = try await coordinator.waitForCompletion(id: id)
+            Issue.record("Expected download to fail when server drops mid-stream")
+        } catch {
+            // Expected failure
+        }
+
+        let failedItem = await coordinator.item(for: id)
+        let failed = try #require(failedItem)
+        if case .failed = failed.status {
+            // Expected failed state
+        } else {
+            Issue.record("Expected failed status, got \(String(describing: failed.status))")
+        }
+        #expect(failed.downloadedBytes > 0)
+        #expect(failed.downloadedBytes < Int64(payload.count))
+
+        // Restore healthy server route and resume the failed download.
+        await server.register(
+            path: "/flaky.bin",
+            route: MockRoute(data: payload, etag: "\"flaky-etag\"", supportsRanges: true)
+        )
+        await coordinator.resume(id: id)
+        let completed = try await coordinator.waitForCompletion(id: id)
+
+        #expect(completed.status == .completed)
+        #expect(completed.sha256 == expectedSHA256)
+        let diskData = try Data(contentsOf: destDir.appending(path: completed.filename))
+        #expect(MockPayload.sha256Hex(of: diskData) == expectedSHA256)
+    }
+
+    @Test("Probe falls back to GET Range when HEAD omits Accept-Ranges, but skips when disabled or explicitly none")
+    func selectiveRangeGetFallbackProbe() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 64 * 1024, seed: 606)
+        await server.register(
+            path: "/silent-head.bin",
+            route: MockRoute(data: payload, supportsRanges: true, omitAcceptRangesOnHead: true)
+        )
+        await server.register(
+            path: "/explicit-none.bin",
+            route: MockRoute(data: payload, supportsRanges: false, explicitAcceptRangesNone: true)
+        )
+
+        let prober = HTTPProber()
+
+        // Preview mode (allowRangeGetFallback: false) uses HEAD only (1 request).
+        let previewResult = try await prober.probe(
+            url: baseURL.appending(path: "silent-head.bin"),
+            allowRangeGetFallback: false
+        )
+        #expect(previewResult.acceptsRanges == false)
+        #expect(await server.requestCount(for: "/silent-head.bin") == 1)
+
+        // Download mode (allowRangeGetFallback: true) detects 206 via GET Range: bytes=0-0.
+        let fullResult = try await prober.probe(
+            url: baseURL.appending(path: "silent-head.bin"),
+            allowRangeGetFallback: true
+        )
+        #expect(fullResult.acceptsRanges == true)
+        #expect(fullResult.contentLength == Int64(payload.count))
+        #expect(await server.requestCount(for: "/silent-head.bin") == 3)
+
+        // Explicit Accept-Ranges: none does not trigger GET Range fallback (only 1 HEAD request).
+        let noneResult = try await prober.probe(
+            url: baseURL.appending(path: "explicit-none.bin"),
+            allowRangeGetFallback: true
+        )
+        #expect(noneResult.acceptsRanges == false)
+        #expect(await server.requestCount(for: "/explicit-none.bin") == 1)
+    }
+}

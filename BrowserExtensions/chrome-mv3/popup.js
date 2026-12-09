@@ -1,20 +1,20 @@
 const DEFAULT_IPC_PORT = 49152;
-let isFlumeOnline = false;
+let isRillportOnline = false;
 
 function updateOfflineNote(interceptEnabled) {
   const note = document.getElementById("offline-note");
   if (!note) return;
-  note.hidden = isFlumeOnline || !interceptEnabled;
+  note.hidden = isRillportOnline || !interceptEnabled;
 }
 
-async function checkFlumeHealth(port, interceptEnabled) {
+async function checkRillportHealth(port, interceptEnabled) {
   const badge = document.getElementById("status-badge");
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 1200);
   try {
     const resp = await fetch(`http://127.0.0.1:${port}/health`, { signal: controller.signal });
     if (resp.ok) {
-      isFlumeOnline = true;
+      isRillportOnline = true;
       badge.textContent = "Connected";
       badge.className = "badge online";
       updateOfflineNote(interceptEnabled);
@@ -25,8 +25,8 @@ async function checkFlumeHealth(port, interceptEnabled) {
   } finally {
     clearTimeout(timeoutId);
   }
-  isFlumeOnline = false;
-  badge.textContent = "Flume Offline";
+  isRillportOnline = false;
+  badge.textContent = "Rillport Offline";
   badge.className = "badge offline";
   updateOfflineNote(interceptEnabled);
 }
@@ -44,5 +44,5 @@ document.addEventListener("DOMContentLoaded", async () => {
     updateOfflineNote(toggle.checked);
   });
 
-  void checkFlumeHealth(settings.ipcPort, settings.interceptDownloads);
+  void checkRillportHealth(settings.ipcPort, settings.interceptDownloads);
 });

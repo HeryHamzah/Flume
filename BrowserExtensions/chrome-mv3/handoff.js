@@ -19,7 +19,7 @@ if (kind !== "page" && /^https?:/i.test(targetUrl)) {
   chromeDownloadBtn.hidden = false;
 }
 
-async function isFlumeRunning() {
+async function isRillportRunning() {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 450);
   try {
@@ -33,21 +33,21 @@ async function isFlumeRunning() {
 }
 
 function showMissingState() {
-  document.title = "Flume.app Not Detected";
+  document.title = "Rillport.app Not Detected";
   pill.textContent = "Not Detected";
   pill.className = "pill missing";
-  title.textContent = "Flume.app is not running or not installed";
+  title.textContent = "Rillport.app is not running or not installed";
   subtitle.textContent =
-    "If you haven't installed Flume yet, download the latest macOS release below. If it's already installed, open Flume.app once and try again.";
+    "If you haven't installed Rillport yet, download the latest macOS release below. If it's already installed, open Rillport.app once and try again.";
   actions.hidden = false;
 }
 
 function showReadyAndClose() {
-  document.title = "Flume Opened";
+  document.title = "Rillport Opened";
   pill.textContent = "Connected";
   pill.className = "pill ready";
-  title.textContent = "Flume is open";
-  subtitle.textContent = "Handed off to Flume.app. You can close this tab.";
+  title.textContent = "Rillport is open";
+  subtitle.textContent = "Handed off to Rillport.app. You can close this tab.";
   actions.hidden = true;
   setTimeout(() => window.close(), 600);
 }
@@ -56,13 +56,13 @@ let pollTimer = null;
 
 function launchAndPoll() {
   actions.hidden = true;
-  document.title = "Opening Flume…";
+  document.title = "Opening Rillport…";
   pill.textContent = "Launching";
   pill.className = "pill launching";
-  title.textContent = "Opening Flume…";
-  subtitle.textContent = "Waiting for Flume.app to launch and accept your download.";
+  title.textContent = "Opening Rillport…";
+  subtitle.textContent = "Waiting for Rillport.app to launch and accept your download.";
 
-  if (schemeUrl.startsWith("flume://")) {
+  if (schemeUrl.startsWith("rillport://")) {
     window.location.href = schemeUrl;
   }
 
@@ -72,7 +72,7 @@ function launchAndPoll() {
 
   pollTimer = setInterval(async () => {
     attempts += 1;
-    if (await isFlumeRunning()) {
+    if (await isRillportRunning()) {
       clearInterval(pollTimer);
       pollTimer = null;
       showReadyAndClose();

@@ -1,10 +1,10 @@
-# Design System & Anti-AI-Slop Rules — Flume
+# Design System & Anti-AI-Slop Rules — Rillport
 
 Load `swiftui-design-skill`, `no-ai-design-slop`, and `swiftui-liquid-glass` before building or reviewing any UI view.
 
 ## Aesthetic Direction: Native macOS Precision Utility
 
-Flume should feel like a first-party Apple pro utility (think Transmit, DaisyDisk, or Activity Monitor) — **not** a dark-mode web SaaS dashboard wrapped in a desktop window.
+Rillport should feel like a first-party Apple pro utility (think Transmit, DaisyDisk, or Activity Monitor) — **not** a dark-mode web SaaS dashboard wrapped in a desktop window.
 
 ### Layout Structure (macOS Idioms)
 - **Main Window:** `NavigationSplitView`

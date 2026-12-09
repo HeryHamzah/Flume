@@ -1,6 +1,6 @@
-# Product Specification — Flume
+# Product Specification — Rillport
 
-Flume is a native macOS download accelerator and manager inspired by Internet Download Manager (IDM), engineered with Swift, Swift Concurrency, and native macOS SwiftUI.
+Rillport is a native macOS download accelerator and manager inspired by Internet Download Manager (IDM), engineered with Swift, Swift Concurrency, and native macOS SwiftUI.
 
 ## Target Users & Value Proposition
 
@@ -27,6 +27,6 @@ macOS power users who download large installers, archives, datasets, media, and 
 ## Non-Goals (Out of Scope for v1)
 
 - BitTorrent / magnet link client
-- Built-in media transcoding / ffmpeg bundling inside `.app` (for non-App-Store DMG distribution, Flume optionally auto-downloads `yt-dlp` and `ffmpeg` on demand into `Application Support/Flume/bin/` for social/DASH sites)
-- Chrome/Safari browser extension (planned post-v1 via local IPC / custom URL scheme `flume://`)
+- Built-in media transcoding / ffmpeg bundling inside `.app` (for non-App-Store DMG distribution, Rillport optionally auto-downloads `yt-dlp` and `ffmpeg` on demand into `Application Support/Rillport/bin/` for social/DASH sites)
+- Chrome/Safari browser extension (planned post-v1 via local IPC / custom URL scheme `rillport://`)
 - Cloud sync / account login

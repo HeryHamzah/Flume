@@ -1,8 +1,8 @@
-# Reliability, Observability & Test Harness — Flume
+# Reliability, Observability & Test Harness — Rillport
 
 ## Structured Logging (`os.Logger`)
 
-- Subsystem: `"com.flume.app"`
+- Subsystem: `"com.rillport.app"`
 - Categories: `"engine"`, `"network"`, `"storage"`, `"ui"`
 - Log significant lifecycle transitions (`info`), byte-range/retry events (`debug`), recoverable anomalies like server ignoring `Range` (`notice`/`warning`), and unrecoverable failures (`error`).
 - Never log sensitive query tokens or auth headers in full (`privacy: .private` or redacted URLs).
@@ -13,7 +13,7 @@
 2. **Remote Validator Check:** Before resuming a paused/interrupted download, send `HEAD` / conditional `GET` and verify `ETag` or `Last-Modified` + `Content-Length` match the manifest. If mismatched, warn and restart cleanly instead of corrupting the file.
 3. **Staging Isolation:** Never write partial bytes directly to the user's final filename until full assembly and byte-count verification succeed.
 
-## Deterministic Local Mock HTTP Test Harness (`FlumeTests/Harness/`)
+## Deterministic Local Mock HTTP Test Harness (`RillportTests/Harness/`)
 
 Downloader engines must NEVER rely solely on public internet URLs for tests. Implement a local test server (using `Network.NWListener` or an isolated `URLProtocol` test harness) supporting:
 

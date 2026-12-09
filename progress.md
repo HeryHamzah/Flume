@@ -1,4 +1,4 @@
-# Flume Engineering Progress Log
+# Rillport Engineering Progress Log
 
 Format: `YYYY-MM-DD — Summary | Verification | Next`
 
@@ -145,3 +145,16 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 - Updated `AGENTS.md` (`Default Workflow Triggers`) to require `feature_list.json` entries for new planned features beyond `F001`–`F009` and `progress.md` updates for ad-hoc tasks (bugfix, security, packaging, refactor, significant docs).
 - Added `.agents/hooks/progress-guard.sh` and registered it as a `Stop` hook in `.agents/hooks.json` so turns modifying `Flume/`, `FlumeTests/`, `FlumeUITests/`, `BrowserExtensions/`, `scripts/`, or `Flume.xcodeproj/` without updating `progress.md` are prompted to log before stopping.
 - **Verification:** Validated `.agents/hooks.json` JSON syntax and tested `.agents/hooks/progress-guard.sh` against `NO_TOOL_CALL` (`continuationActive: false` and `true`).
+
+## 2026-12-09 — Brand & Codebase Rename (`Flume` → `Rillport`)
+- Renamed Xcode project, targets, synchronized root groups, plist, and entry points (`Rillport.xcodeproj`, `Rillport/`, `RillportTests/`, `RillportUITests/`, `Rillport-Info.plist`, `RillportApp.swift`, `RillportLog.swift`).
+- Updated bundle identifiers to `com.heryhamzah.Rillport{,Tests,UITests}`, `os.Logger` subsystem & `NSError` domain to `com.rillport.app`, `UserDefaults`/`@AppStorage` keys to `rillport.*`, staging directory extension to `.rillportpart`, and `Application Support/Rillport/` paths (clean break).
+- Updated custom URL scheme to `rillport://`, IPC queues/header to `com.rillport.ipc*` / `X-Rillport-Extension`, extension installer folder to `Rillport Extension`, and Chrome MV3 extension (`BrowserExtensions/chrome-mv3/`) UI/protocol/GitHub links (`HeryHamzah/Rillport`).
+- Updated `scripts/{init,package-dmg}.sh`, `.agents/hooks/*.sh`, `AGENTS.md`, `README.md`, `docs/*.md`, and `feature_list.json`; deferred `AppIcon.icon`, extension icons, and `docs/images/*.jpg` to a separate icon redesign phase.
+- **Verification:** `bash scripts/init.sh` (Debug build + 52/52 `RillportTests` passing), `RillportUITests/testMainWindowAndAddSheetSmoke` passing, `bash scripts/package-dmg.sh` (`dist/Rillport-1.0.dmg` Universal `x86_64 arm64` + ad-hoc codesign verified), and `graphify update .` rebuilt (861 nodes, 2046 edges).
+- **Next:** Design and replace `AppIcon.icon`, extension icons, and `docs/images/*.jpg`, and optionally rename the local workspace folder & GitHub repository to `Rillport`.
+
+## 2026-12-09 — Rillport AppIcon & Chrome Extension Branding (Opsi 1D: Abyssal Chamfer)
+- Replaced `Rillport/AppIcon.icon/` (`icon.json`, `Assets/front.svg`, `Assets/back.svg`) with the selected **1D Abyssal Chamfer** design (45° beveled "R" arch + faceted plunge arrow on Midnight Navy).
+- Exported `icon-{16,32,48,128}.png` via `ictool` into `BrowserExtensions/chrome-mv3/icons/`, replaced `flume-mark.svg` with `rillport-mark.svg`, and updated the inline SVG glyph in `BrowserExtensions/chrome-mv3/content.js`.
+- **Verification:** `bash scripts/init.sh` (Debug build + 52/52 `RillportTests` passing), `manifest.json` JSON validated, and `Rillport.app` bundle verified with `AppIcon.icns`, `Assets.car`, and `CFBundleIconName = AppIcon`.

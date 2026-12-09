@@ -26,7 +26,7 @@ async function buildHeadersForURL(targetUrl, pageUrl) {
   return headers;
 }
 
-async function sendToFlume({ url, filename, pageUrl, kind, allowSchemeFallback = true }) {
+async function sendToRillport({ url, filename, pageUrl, kind, allowSchemeFallback = true }) {
   const { ipcPort } = await getSettings();
   const headers = await buildHeadersForURL(url, pageUrl);
   const payload = {
@@ -44,7 +44,7 @@ async function sendToFlume({ url, filename, pageUrl, kind, allowSchemeFallback =
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Flume-Extension": "1"
+        "X-Rillport-Extension": "1"
       },
       body: JSON.stringify(payload),
       signal: controller.signal
@@ -53,7 +53,7 @@ async function sendToFlume({ url, filename, pageUrl, kind, allowSchemeFallback =
       return { ok: true, via: "ipc" };
     }
   } catch {
-    // Fall back to flume:// URL scheme only when explicitly allowed (manual user actions).
+    // Fall back to rillport:// URL scheme only when explicitly allowed (manual user actions).
   } finally {
     clearTimeout(timeoutId);
   }
@@ -67,7 +67,7 @@ async function sendToFlume({ url, filename, pageUrl, kind, allowSchemeFallback =
   if (headers["Referer"]) params.set("referer", headers["Referer"]);
   if (pageUrl) params.set("pageUrl", pageUrl);
   if (kind) params.set("kind", kind);
-  const schemeUrl = `flume://download?${params.toString()}`;
+  const schemeUrl = `rillport://download?${params.toString()}`;
   const handoffParams = new URLSearchParams({
     scheme: schemeUrl,
     target: url,
@@ -87,17 +87,17 @@ async function sendToFlume({ url, filename, pageUrl, kind, allowSchemeFallback =
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
-    id: "flume-download-target",
-    title: "Download with Flume",
+    id: "rillport-download-target",
+    title: "Download with Rillport",
     contexts: ["link", "video", "audio"]
   });
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== "flume-download-target") return;
+  if (info.menuItemId !== "rillport-download-target") return;
   const targetUrl = info.linkUrl || info.srcUrl;
   if (!targetUrl || !/^https?:/i.test(targetUrl)) return;
-  await sendToFlume({
+  await sendToRillport({
     url: targetUrl,
     filename: null,
     pageUrl: tab?.url || info.pageUrl || null
@@ -117,7 +117,7 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
       return;
     }
 
-    const result = await sendToFlume({
+    const result = await sendToRillport({
       url: targetUrl,
       filename: item.filename || null,
       pageUrl: item.referrer || null,
@@ -138,8 +138,8 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.type === "SEND_TO_FLUME") {
-    sendToFlume(message.payload).then(sendResponse);
+  if (message.type === "SEND_TO_RILLPORT") {
+    sendToRillport(message.payload).then(sendResponse);
     return true;
   }
   return false;

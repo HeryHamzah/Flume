@@ -33,7 +33,7 @@ def main() -> None:
     )
 
     msg = (
-        f"[Flume Harness] {feature_summary}. {graph_msg} "
+        f"[Rillport Harness] {feature_summary}. {graph_msg} "
         "Follow AGENTS.md startup rules and verify changes with Xcode MCP or `bash scripts/init.sh`."
     )
     print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}))
