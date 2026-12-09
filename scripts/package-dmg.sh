@@ -164,20 +164,30 @@ cat "$SHA_PATH"
 if [[ "$PUBLISH_RELEASE" == true ]]; then
   TAG="v${VERSION}"
   echo "Publishing GitHub Release ${TAG}..."
-  read -r -d '' RELEASE_NOTES <<'EOF' || true
----
-
+  read -r -d '' RELEASE_NOTES <<EOF || true
 <div align="center">
-  <img src="https://github.com/HeryHamzah/Rillport/blob/main/BrowserExtensions/chrome-mv3/icons/icon-128.png?raw=true" width="96" alt="Rillport" />
+  <img src="https://github.com/HeryHamzah/Rillport/blob/main/BrowserExtensions/chrome-mv3/icons/icon-128.png?raw=true" width="96" height="96" alt="Rillport" />
   <h1>Rillport</h1>
+  <p>
+    <em>A native macOS download manager and media grabber inspired by IDM.</em><br />
+    <sub>Requires macOS 26.5+ (Universal: Apple Silicon &amp; Intel) · <a href="https://github.com/HeryHamzah/Rillport#installation">Installation &amp; Browser Extension Guide</a></sub>
+  </p>
 </div>
 
----
+### Changelog
 
-<p align="center">
-  <em>A native macOS download manager and media grabber inspired by IDM.</em><br />
-  <sub>Requires macOS 26.5+ (Universal: Apple Silicon &amp; Intel) · <a href="https://github.com/HeryHamzah/Rillport#installation">Installation &amp; Browser Extension Guide</a></sub>
-</p>
+1. **Faster multi-connection downloads**: Splits supported files into multiple parallel connections so large downloads finish noticeably faster, and automatically falls back to a single stream when a server doesn't support splitting.
+2. **Pause and resume anytime**: Saves your download progress safely so you can pause, quit the app, or recover from a dropped connection and pick up right where you left off without losing data.
+3. **Smart queue and speed control**: Manages how many files download at once, automatically retries temporary network hiccups, and lets you cap download speed so your browsing and calls stay smooth.
+4. **One-click browser extension & social video grabber**: Includes a Chrome/Chromium extension that catches browser downloads automatically and adds a floating **Download with Rillport** button on YouTube, Instagram, TikTok, and Threads videos.
+5. **Native macOS experience**: Clean 3-column window with status/category filters, a live progress & segment inspector, drag-and-drop URL support, a menu bar quick-controls popover, completion notifications, and one-click Finder reveal & checksum verification.
+
+> **Install:** Open \`Rillport-${VERSION}.dmg\`, drag **Rillport.app** to **Applications**, and if macOS blocks first launch, click **Done** → **System Settings → Privacy & Security → Open Anyway**.
+>
+> Alternatively, remove the quarantine attribute once in Terminal:
+> \`\`\`sh
+> xattr -dr com.apple.quarantine /Applications/Rillport.app
+> \`\`\`
 EOF
   RELEASE_ARGS=(
     "$TAG"
@@ -185,7 +195,6 @@ EOF
     "$SHA_PATH"
     --title "Rillport ${TAG}"
     --notes "$RELEASE_NOTES"
-    --generate-notes
   )
   if [[ "$DRAFT_RELEASE" == true ]]; then
     RELEASE_ARGS+=(--draft)
