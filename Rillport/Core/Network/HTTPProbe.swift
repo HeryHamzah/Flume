@@ -26,12 +26,58 @@ nonisolated enum HTTPProbeError: Error, LocalizedError, Sendable, Equatable {
     }
 }
 
+/// Strips `Cookie` and `Authorization` when `URLSession` follows a cross-host HTTP redirect
+/// (e.g. `github.com` -> `objects.githubusercontent.com` / S3 presigned CDN URLs that return 401 on extra headers).
+private nonisolated final class CrossOriginRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    static let shared = CrossOriginRedirectDelegate()
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        let originalHost = task.originalRequest?.url?.host?.lowercased()
+        let nextHost = request.url?.host?.lowercased()
+        guard let originalHost, let nextHost, originalHost != nextHost else {
+            completionHandler(request)
+            return
+        }
+        var sanitized = request
+        for header in (sanitized.allHTTPHeaderFields ?? [:]).keys {
+            let lower = header.lowercased()
+            if lower == "cookie" || lower == "authorization" {
+                sanitized.setValue(nil, forHTTPHeaderField: header)
+            }
+        }
+        completionHandler(sanitized)
+    }
+}
+
 /// Probes remote HTTP capabilities (`Content-Length`, `Accept-Ranges`, `ETag`, `Last-Modified`, filename).
 nonisolated struct HTTPProber: Sendable {
     let session: URLSession
 
     init(session: URLSession = .shared) {
         self.session = session
+    }
+
+    static func headersForResolvedURL(
+        _ headers: [String: String],
+        originalURL: URL,
+        resolvedURL: URL
+    ) -> [String: String] {
+        guard let origHost = originalURL.host?.lowercased(),
+              let resHost = resolvedURL.host?.lowercased(),
+              origHost != resHost
+        else {
+            return headers
+        }
+        return headers.filter { key, _ in
+            let lower = key.lowercased()
+            return lower != "cookie" && lower != "authorization"
+        }
     }
 
     func probe(
@@ -45,13 +91,33 @@ nonisolated struct HTTPProber: Sendable {
             headRequest.setValue(value, forHTTPHeaderField: key)
         }
 
-        let (_, response) = try await session.data(for: headRequest)
-        guard let http = response as? HTTPURLResponse else {
+        let (_, response) = try await session.data(for: headRequest, delegate: CrossOriginRedirectDelegate.shared)
+        guard var http = response as? HTTPURLResponse else {
             throw HTTPProbeError.invalidResponse
         }
 
-        // Some servers reject HEAD with 405/501; fall back to a 1-byte Range GET to inspect headers.
-        if http.statusCode == 405 || http.statusCode == 501 {
+        // Public CDN/release links (e.g. GitHub -> S3) can reject HEAD when browser Cookie/Authorization
+        // headers alter the redirect target; retry HEAD once without credentials before failing.
+        if (http.statusCode == 401 || http.statusCode == 403),
+           headers.keys.contains(where: { let k = $0.lowercased(); return k == "cookie" || k == "authorization" })
+        {
+            var unauthHead = URLRequest(url: url)
+            unauthHead.httpMethod = "HEAD"
+            for (key, value) in headers {
+                let lower = key.lowercased()
+                if lower != "range" && lower != "cookie" && lower != "authorization" {
+                    unauthHead.setValue(value, forHTTPHeaderField: key)
+                }
+            }
+            if let (_, retryResponse) = try? await session.data(for: unauthHead, delegate: CrossOriginRedirectDelegate.shared),
+               let retryHTTP = retryResponse as? HTTPURLResponse
+            {
+                http = retryHTTP
+            }
+        }
+
+        // Some servers and presigned CDN URLs reject HEAD with 401/403/405/501; fall back to a 1-byte Range GET.
+        if http.statusCode == 401 || http.statusCode == 403 || http.statusCode == 405 || http.statusCode == 501 {
             guard allowRangeGetFallback else {
                 throw HTTPProbeError.httpStatus(http.statusCode)
             }
@@ -93,7 +159,7 @@ nonisolated struct HTTPProber: Sendable {
         }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
 
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request, delegate: CrossOriginRedirectDelegate.shared)
         bytes.task.cancel()
 
         guard let http = response as? HTTPURLResponse else {

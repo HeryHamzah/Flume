@@ -341,4 +341,92 @@ struct DownloadEngineTests {
         #expect(noneResult.acceptsRanges == false)
         #expect(await server.requestCount(for: "/explicit-none.bin") == 1)
     }
+
+    @Test("Cross-origin redirect strips Cookie and Authorization to avoid CDN 401")
+    func crossOriginRedirectStripsSensitiveHeadersAndAvoids401() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 64 * 1024, seed: 401)
+        let expectedSHA256 = MockPayload.sha256Hex(of: payload)
+        var cdnComponents = URLComponents(url: baseURL.appending(path: "cdn/Rillport-1.0.0.dmg"), resolvingAgainstBaseURL: false)!
+        cdnComponents.host = "localhost"
+        let cdnURL = cdnComponents.url!
+
+        await server.register(
+            path: "/release/Rillport-1.0.0.dmg",
+            route: MockRoute(redirectLocation: cdnURL.absoluteString)
+        )
+        await server.register(
+            path: "/cdn/Rillport-1.0.0.dmg",
+            route: MockRoute(
+                data: payload,
+                supportsRanges: true,
+                contentDispositionFilename: "Rillport-1.0.0.dmg",
+                rejectCookieOrAuthHeader: true
+            )
+        )
+
+        let headers = [
+            "Cookie": "_gh_sess=secret123; logged_in=yes",
+            "Authorization": "Bearer secret-token",
+            "Referer": "https://github.com/HeryHamzah/Rillport/releases"
+        ]
+
+        // Preview probe (allowRangeGetFallback: false) should succeed without 401.
+        let preview = try await HTTPProber().probe(
+            url: baseURL.appending(path: "release/Rillport-1.0.0.dmg"),
+            headers: headers,
+            allowRangeGetFallback: false
+        )
+        #expect(preview.filename == "Rillport-1.0.0.dmg")
+        #expect(preview.contentLength == Int64(payload.count))
+
+        // Full multi-segment download through DownloadCoordinator should also succeed.
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-401-redirect-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let destDir = tempRoot.appending(path: "Downloads", directoryHint: .isDirectory)
+        let stagingDir = tempRoot.appending(path: "Staging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = ResumeStore(stagingRoot: stagingDir)
+        let coordinator = DownloadCoordinator(resumeStore: store, defaultConnections: 2, minimumSegmentSize: 16 * 1024)
+        let id = await coordinator.enqueue(
+            url: baseURL.appending(path: "release/Rillport-1.0.0.dmg"),
+            destinationDirectory: destDir,
+            requestHeaders: headers
+        )
+        let completed = try await coordinator.waitForCompletion(id: id)
+        #expect(completed.status == .completed)
+        #expect(completed.sha256 == expectedSHA256)
+    }
+
+    @Test("HEAD 401 with Cookie retries HEAD without Cookie/Authorization for public release assets")
+    func head401WithCookieFallsBackToUnauthenticatedHead() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 32 * 1024, seed: 402)
+        // Simulate GitHub: HEAD with Cookie returns 401, HEAD without Cookie returns 200.
+        await server.register(
+            path: "/release/public.dmg",
+            route: MockRoute(
+                data: payload,
+                supportsRanges: true,
+                contentDispositionFilename: "public.dmg",
+                rejectCookieOrAuthHeader: true
+            )
+        )
+
+        let preview = try await HTTPProber().probe(
+            url: baseURL.appending(path: "release/public.dmg"),
+            headers: ["Cookie": "_gh_sess=abc123", "Authorization": "Bearer xyz"],
+            allowRangeGetFallback: false
+        )
+        #expect(preview.filename == "public.dmg")
+        #expect(preview.contentLength == Int64(payload.count))
+    }
 }

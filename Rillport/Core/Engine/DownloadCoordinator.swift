@@ -637,7 +637,11 @@ actor DownloadCoordinator {
         let segments = item.segments
         let supportsRanges = item.supportsRanges
         let hasKnownLength = item.totalBytes != nil
-        let headers = item.requestHeaders
+        let headers = HTTPProber.headersForResolvedURL(
+            item.requestHeaders,
+            originalURL: item.url,
+            resolvedURL: resolvedURL
+        )
 
         var stagingURLs: [Int: URL] = [:]
         for seg in segments {

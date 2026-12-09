@@ -51,6 +51,7 @@ struct MockRoute: Sendable {
     var transientStatusSequence: [Int]
     var omitAcceptRangesOnHead: Bool
     var explicitAcceptRangesNone: Bool
+    var rejectCookieOrAuthHeader: Bool
 
     init(
         data: Data = Data(),
@@ -63,7 +64,8 @@ struct MockRoute: Sendable {
         chunkSize: Int = 16_384,
         transientStatusSequence: [Int] = [],
         omitAcceptRangesOnHead: Bool = false,
-        explicitAcceptRangesNone: Bool = false
+        explicitAcceptRangesNone: Bool = false,
+        rejectCookieOrAuthHeader: Bool = false
     ) {
         self.data = data
         self.etag = etag
@@ -76,6 +78,7 @@ struct MockRoute: Sendable {
         self.transientStatusSequence = transientStatusSequence
         self.omitAcceptRangesOnHead = omitAcceptRangesOnHead
         self.explicitAcceptRangesNone = explicitAcceptRangesNone
+        self.rejectCookieOrAuthHeader = rejectCookieOrAuthHeader
     }
 }
 
@@ -222,6 +225,12 @@ actor MockHTTPServer {
                 chunkDelay: nil,
                 chunkSize: route.chunkSize
             )
+        }
+
+        if route.rejectCookieOrAuthHeader,
+           request.headers["cookie"] != nil || request.headers["authorization"] != nil
+        {
+            return makeTextPlan(status: "401 Unauthorized", body: Data("Unauthorized".utf8))
         }
 
         let totalSize = route.data.count
