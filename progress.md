@@ -158,3 +158,14 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 - Replaced `Rillport/AppIcon.icon/` (`icon.json`, `Assets/front.svg`, `Assets/back.svg`) with the selected **1D Abyssal Chamfer** design (45° beveled "R" arch + faceted plunge arrow on Midnight Navy).
 - Exported `icon-{16,32,48,128}.png` via `ictool` into `BrowserExtensions/chrome-mv3/icons/`, replaced `flume-mark.svg` with `rillport-mark.svg`, and updated the inline SVG glyph in `BrowserExtensions/chrome-mv3/content.js`.
 - **Verification:** `bash scripts/init.sh` (Debug build + 52/52 `RillportTests` passing), `manifest.json` JSON validated, and `Rillport.app` bundle verified with `AppIcon.icns`, `Assets.car`, and `CFBundleIconName = AppIcon`.
+
+## 2026-12-09 — Fix Sidebar Traffic Light Overlap (`MainWindowView`)
+- Diagnosed sidebar vertical overflow (`SystemSplitView` expanding to `1099.5pt`, clipping `Transfers`/`All Downloads` above the window and overlapping `Downloading` with the traffic lights): caused by `.fixedSize(horizontal: false, vertical: true)` on `browserSetupBanner`'s description `Text` inside `NavigationSplitView`'s sidebar, which resurfaced after `f13ef08` reset `@AppStorage("rillport.didDismissBrowserBanner")` to `false`.
+- Moved `browserSetupBanner` into `.safeAreaInset(edge: .bottom, spacing: 0)` on `List` and removed `.fixedSize(horizontal: false, vertical: true)` in `Rillport/Features/MainWindow/MainWindowView.swift`.
+- Added regression test `FormattingAndStateTests/sidebarDoesNotOverlapTrafficLights()` in `RillportTests/Shared/FormattingAndStateTests.swift`.
+- **Verification:** `bash scripts/init.sh` (Debug build + all `RillportTests` passing including `sidebarDoesNotOverlapTrafficLights()`).
+
+## 2026-12-09 — Fix Threads/Instagram Permalink Resolution, YouTube JS Runtime & `yt-dlp` Pipe Deadlock
+- **Extension (`BrowserExtensions/chrome-mv3/content.js`):** Added `[data-pressable-container="true"]` and increased ancestor climb depth to `18` so Threads feed posts resolve to `/@user/post/...` instead of falling back to `https://www.threads.com/`; filtered out Instagram `/reels/audio/` links and normalized `/p|reel|reels|tv/<id>/` URLs.
+- **Engine (`YTDLPWorker.swift`, `DownloadCoordinator.swift`):** Fixed >64 KB `stderrPipe` deadlock using `readabilityHandler` + `OSAllocatedUnfairLock<Data>` and registered `terminationHandler` before `process.run()` via `AsyncStream.makeStream`; added `YTDLPWorker.detectJSRuntimeArg()` (`--js-runtimes`) for YouTube EJS extraction; added `yt-dlp` fallback in `DownloadCoordinator` when `ThreadsExtractor` fails on a valid `/post/` URL and a clear error when a Threads URL lacks a post permalink.
+- **Verification:** Node DOM test for `content.js` (Threads & Instagram), `bash scripts/init.sh` (Debug build + 55/55 `RillportTests` passing including `stderrOver64KBDoesNotDeadlock()` and `detectsJSRuntimeFromEnvironmentPath()`).

@@ -343,19 +343,36 @@ actor DownloadCoordinator {
 
             if current.kind == .page {
                 if ThreadsExtractor.isThreadsURL(current.url) {
-                    targetURL = try await withRetry(operation: "threads extract \(id.uuidString)") {
-                        try await ThreadsExtractor.resolve(
-                            url: current.url,
-                            headers: headers,
-                            session: self.session
+                    let canonical = ThreadsExtractor.canonicalPostURL(from: current.url)
+                    guard let code = ThreadsExtractor.extractShortcode(from: canonical) else {
+                        throw NSError(
+                            domain: "com.rillport.app",
+                            code: 2,
+                            userInfo: [
+                                NSLocalizedDescriptionKey: "Threads URL is missing a post permalink (/post/...). Open or copy the specific post link and try again."
+                            ]
                         )
                     }
-                    try Task.checkCancellation()
-                    if let code = ThreadsExtractor.extractShortcode(from: ThreadsExtractor.canonicalPostURL(from: current.url)),
-                       current.filename == "media" || current.filename == "video.mp4" || current.filename == code
-                    {
-                        current.filename = "threads-\(code).mp4"
-                        items[id] = current
+
+                    do {
+                        targetURL = try await withRetry(operation: "threads extract \(id.uuidString)") {
+                            try await ThreadsExtractor.resolve(
+                                url: current.url,
+                                headers: headers,
+                                session: self.session
+                            )
+                        }
+                        try Task.checkCancellation()
+                        if current.filename == "media" || current.filename == "video.mp4" || current.filename == code {
+                            current.filename = "threads-\(code).mp4"
+                            items[id] = current
+                        }
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        RillportLog.engine.notice("ThreadsExtractor failed for \(code, privacy: .public), falling back to yt-dlp: \(error.localizedDescription, privacy: .public)")
+                        try await runPageDownload(id: id)
+                        return
                     }
                 } else {
                     try await runPageDownload(id: id)

@@ -46,4 +46,69 @@ struct YTDLPProgressTests {
         #expect(content.contains(".instagram.com\tTRUE\t/\tTRUE\t1800000000\tsessionid\tabc123"))
         #expect(content.contains(".instagram.com\tTRUE\t/\tTRUE\t1800000000\tcsrftoken\txyz=789"))
     }
+
+    @Test
+    func stderrOver64KBDoesNotDeadlock() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-ytdlp-deadlock-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // Mock yt-dlp script that writes 128 KB to stderr (exceeding the 64 KB macOS pipe buffer)
+        // and then exits with status 1.
+        let mockScript = tmpDir.appending(path: "mock-ytdlp.sh")
+        let scriptBody = """
+        #!/bin/sh
+        python3 -c 'import sys; sys.stderr.write("E" * 131072 + "\\n"); sys.stderr.flush()'
+        exit 1
+        """
+        try scriptBody.write(to: mockScript, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mockScript.path)
+
+        let paths = VideoEngineManager.Paths(ytdlp: mockScript, ffmpeg: mockScript)
+        let stagingDir = tmpDir.appending(path: "staging")
+
+        let finished = try await withThrowingTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                do {
+                    _ = try await YTDLPWorker.run(
+                        url: URL(string: "https://example.com/video")!,
+                        headers: [:],
+                        stagingDirectory: stagingDir,
+                        preferredFilename: nil,
+                        paths: paths,
+                        onProgress: { _ in }
+                    )
+                    return true
+                } catch {
+                    return true
+                }
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(3))
+                return false
+            }
+            let first = try await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+
+        #expect(finished, "YTDLPWorker.run deadlocked on >64KB stderr output")
+    }
+
+    @Test
+    func detectsJSRuntimeFromEnvironmentPath() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-jsrt-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let fakeDeno = tmpDir.appending(path: "deno")
+        try "#!/bin/sh\nexit 0\n".write(to: fakeDeno, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeDeno.path)
+
+        let detected = YTDLPWorker.detectJSRuntimeArg(environmentPath: tmpDir.path)
+        #expect(detected != nil)
+        #expect(detected?.contains(":") == true)
+    }
 }

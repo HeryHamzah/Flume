@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import os
 
 nonisolated enum YTDLPWorkerError: Error, LocalizedError, Sendable {
     case failed(Int32, String)
@@ -57,6 +58,9 @@ nonisolated enum YTDLPWorker {
 
         let host = url.host?.lowercased() ?? ""
         let isYouTube = host.contains("youtube.com") || host.contains("youtu.be")
+        if isYouTube, let jsRuntimeArg = detectJSRuntimeArg() {
+            args.append(contentsOf: ["--js-runtimes", jsRuntimeArg])
+        }
         if !isYouTube {
             if let cookieHeader = headers.first(where: { $0.key.lowercased() == "cookie" })?.value,
                let cookieFileURL = try writeNetscapeCookiesFile(
@@ -85,6 +89,31 @@ nonisolated enum YTDLPWorker {
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
 
+        // Drain stderr via readabilityHandler to prevent >64 KB pipe-buffer deadlocks
+        // without paying per-byte AsyncBytes overhead. Keep only the trailing 16 KB for error reporting.
+        let stderrBuffer = OSAllocatedUnfairLock(initialState: Data())
+        let stderrHandle = stderrPipe.fileHandleForReading
+        stderrHandle.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else {
+                handle.readabilityHandler = nil
+                return
+            }
+            stderrBuffer.withLock { buf in
+                buf.append(chunk)
+                if buf.count > 16_384 {
+                    buf.removeFirst(buf.count - 16_384)
+                }
+            }
+        }
+
+        // Register terminationHandler before process.run() so fast-exiting processes cannot miss the wakeup.
+        let (exitStream, exitContinuation) = AsyncStream.makeStream(of: Int32.self)
+        process.terminationHandler = { proc in
+            exitContinuation.yield(proc.terminationStatus)
+            exitContinuation.finish()
+        }
+
         try process.run()
 
         let streamTask = Task {
@@ -96,11 +125,12 @@ nonisolated enum YTDLPWorker {
         }
 
         let exitCode: Int32 = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                process.terminationHandler = { proc in
-                    continuation.resume(returning: proc.terminationStatus)
-                }
+            var code: Int32 = -1
+            for await status in exitStream {
+                code = status
+                break
             }
+            return code
         } onCancel: {
             if process.isRunning {
                 process.terminate()
@@ -108,14 +138,24 @@ nonisolated enum YTDLPWorker {
         }
 
         _ = try? await streamTask.value
+        stderrHandle.readabilityHandler = nil
+        let trailing = stderrHandle.availableData
+        if !trailing.isEmpty {
+            stderrBuffer.withLock { buf in
+                buf.append(trailing)
+                if buf.count > 16_384 {
+                    buf.removeFirst(buf.count - 16_384)
+                }
+            }
+        }
         try Task.checkCancellation()
 
         guard exitCode == 0 else {
-            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-            let errText = String(decoding: errData, as: UTF8.self)
+            let errData = stderrBuffer.withLock { $0 }
+            let lastErrLine = String(decoding: errData, as: UTF8.self)
                 .components(separatedBy: .newlines)
                 .last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? ""
-            throw YTDLPWorkerError.failed(exitCode, errText)
+            throw YTDLPWorkerError.failed(exitCode, lastErrLine)
         }
 
         let candidates = try fm.contentsOfDirectory(at: stagingDirectory, includingPropertiesForKeys: [.fileSizeKey])
@@ -218,6 +258,49 @@ nonisolated enum YTDLPWorker {
             totalBytes: totalBytes > 0 ? totalBytes : nil,
             bytesPerSecond: speedBytes
         )
+    }
+
+    /// Detects an installed JS runtime (`deno`, `node`, `bun`, `quickjs`) in common macOS paths
+    /// so `yt-dlp` can solve YouTube EJS challenges even when launched from Finder without shell `PATH`.
+    static func detectJSRuntimeArg(
+        environmentPath: String? = ProcessInfo.processInfo.environment["PATH"],
+        fileManager: FileManager = .default
+    ) -> String? {
+        let home = fileManager.homeDirectoryForCurrentUser.path
+        let candidates: [(runtime: String, paths: [String])] = [
+            ("deno", [
+                "\(home)/.deno/bin/deno",
+                "/opt/homebrew/bin/deno",
+                "/usr/local/bin/deno"
+            ]),
+            ("node", [
+                "/opt/homebrew/bin/node",
+                "/usr/local/bin/node",
+                "\(home)/.nvm/current/bin/node"
+            ]),
+            ("bun", [
+                "\(home)/.bun/bin/bun",
+                "/opt/homebrew/bin/bun",
+                "/usr/local/bin/bun"
+            ]),
+            ("quickjs", [
+                "/opt/homebrew/bin/qjs",
+                "/usr/local/bin/qjs"
+            ])
+        ]
+
+        let pathDirs = (environmentPath ?? "")
+            .split(separator: ":")
+            .map(String.init)
+
+        for (runtime, fixedPaths) in candidates {
+            let binaryName = runtime == "quickjs" ? "qjs" : runtime
+            let dynamicPaths = pathDirs.map { "\($0)/\(binaryName)" }
+            for path in fixedPaths + dynamicPaths where fileManager.isExecutableFile(atPath: path) {
+                return "\(runtime):\(path)"
+            }
+        }
+        return nil
     }
 
     private static func multiplier(for unit: String) -> Double {

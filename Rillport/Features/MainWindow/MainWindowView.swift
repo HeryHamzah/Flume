@@ -159,32 +159,31 @@ struct MainWindowView: View {
     }
 
     private var sidebar: some View {
-        VStack(spacing: 0) {
-            List(selection: $appState.selectedFilter) {
-                Section("Transfers") {
-                    ForEach([
-                        SidebarFilter.all,
-                        .downloading,
-                        .completed,
-                        .paused,
-                        .failed
-                    ]) { filter in
-                        Label(filter.title, systemImage: sidebarIcon(for: filter))
-                            .badge(appState.count(for: filter))
-                            .tag(filter)
-                    }
-                }
-
-                Section("Categories") {
-                    ForEach(DownloadCategory.allCases) { category in
-                        let filter = SidebarFilter.category(category)
-                        Label(category.displayName, systemImage: categoryIcon(for: category))
-                            .badge(appState.count(for: filter))
-                            .tag(filter)
-                    }
+        List(selection: $appState.selectedFilter) {
+            Section("Transfers") {
+                ForEach([
+                    SidebarFilter.all,
+                    .downloading,
+                    .completed,
+                    .paused,
+                    .failed
+                ]) { filter in
+                    Label(filter.title, systemImage: sidebarIcon(for: filter))
+                        .badge(appState.count(for: filter))
+                        .tag(filter)
                 }
             }
 
+            Section("Categories") {
+                ForEach(DownloadCategory.allCases) { category in
+                    let filter = SidebarFilter.category(category)
+                    Label(category.displayName, systemImage: categoryIcon(for: category))
+                        .badge(appState.count(for: filter))
+                        .tag(filter)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if !didDismissBrowserBanner && browserIntegrationEnabled {
                 browserSetupBanner
             }
@@ -213,7 +212,6 @@ struct MainWindowView: View {
             Text("Open Settings and follow the 3-step setup to catch browser downloads and web videos.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
 
             Button("Open Browser Setup") {
                 appState.selectedSettingsTab = .browser

@@ -185,12 +185,44 @@
     }, 1500);
   }
 
+  function isSupportedPostHref(rawHref) {
+    if (!rawHref) return false;
+    try {
+      const parsed = new URL(rawHref, window.location.origin);
+      if (/instagram\.com$/i.test(parsed.hostname)) {
+        if (/^\/reels\/audio\//i.test(parsed.pathname)) return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function findPostLink(container, selector) {
+    if (!container?.querySelectorAll) return null;
+    const links = container.querySelectorAll(selector);
+    for (const link of links) {
+      if (link?.href && isSupportedPostHref(link.href)) {
+        return link;
+      }
+    }
+    return null;
+  }
+
   function normalizeSocialPostURL(rawUrl) {
     try {
       const parsed = new URL(rawUrl);
       if (/threads\.(com|net)$/i.test(parsed.hostname) && parsed.pathname.endsWith("/media")) {
         parsed.pathname = parsed.pathname.slice(0, -"/media".length);
         return parsed.toString();
+      }
+      if (/instagram\.com$/i.test(parsed.hostname)) {
+        const igMatch = parsed.pathname.match(/^\/(p|reel|reels|tv)\/([^/]+)/i);
+        if (igMatch && igMatch[2].toLowerCase() !== "audio") {
+          parsed.pathname = `/${igMatch[1]}/${igMatch[2]}/`;
+          parsed.search = "";
+          return parsed.toString();
+        }
       }
     } catch {
       // Keep original URL if unparseable.
@@ -209,10 +241,10 @@
 
     // Search only within an enclosing feed card/post container when present.
     const card = video.closest?.(
-      'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-reel-video-renderer, [data-e2e="recommend-list-item-container"], [data-e2e="user-post-item"], article, [data-testid="tweet"]'
+      'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-reel-video-renderer, [data-e2e="recommend-list-item-container"], [data-e2e="user-post-item"], [data-pressable-container="true"], article, [data-testid="tweet"]'
     );
     if (card) {
-      const link = card.querySelector(postSelector);
+      const link = findPostLink(card, postSelector);
       if (link?.href) {
         return normalizeSocialPostURL(link.href);
       }
@@ -230,14 +262,17 @@
       }
     }
 
-    if (/\/(watch|shorts|post|p|reel|reels|tv|stories|status|video|photo)\b/i.test(window.location.pathname)) {
+    if (
+      /\/(watch|shorts|post|p|reel|reels|tv|stories|status|video|photo)\b/i.test(window.location.pathname)
+      && isSupportedPostHref(window.location.href)
+    ) {
       return normalizeSocialPostURL(window.location.href);
     }
 
     let node = video.parentElement;
-    for (let depth = 0; depth < 8 && node; depth += 1) {
+    for (let depth = 0; depth < 18 && node; depth += 1) {
       if (node.tagName === "MAIN" || node.tagName === "BODY" || node.id === "columns") break;
-      const link = node.querySelector?.(postSelector);
+      const link = findPostLink(node, postSelector);
       if (link?.href) {
         return normalizeSocialPostURL(link.href);
       }

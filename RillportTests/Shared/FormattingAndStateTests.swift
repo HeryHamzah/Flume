@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Rillport
@@ -39,5 +40,49 @@ struct FormattingAndStateTests {
         #expect(SidebarFilter.failed.matches(failedItem))
         #expect(SidebarFilter.category(.archives).matches(downloadingItem))
         #expect(SidebarFilter.category(.diskImages).matches(failedItem))
+    }
+
+    @MainActor
+    @Test("Sidebar rows do not overlap window traffic light buttons")
+    func sidebarDoesNotOverlapTrafficLights() async throws {
+        // Give SwiftUI/AppKit a brief moment to lay out the hosted main window.
+        try await Task.sleep(for: .milliseconds(300))
+
+        guard let window = NSApp.windows.first(where: { $0.standardWindowButton(.closeButton) != nil && $0.contentView != nil }),
+              let closeButton = window.standardWindowButton(.closeButton),
+              let contentView = window.contentView else {
+            Issue.record("No main window with close button found in NSApp.windows (\(NSApp.windows.count) windows)")
+            return
+        }
+
+        window.layoutIfNeeded()
+        let closeRectInWindow = closeButton.convert(closeButton.bounds, to: nil)
+
+        func findSidebarTableView(in view: NSView) -> NSTableView? {
+            if let table = view as? NSTableView, table.numberOfRows > 0 {
+                // Sidebar has <= 12 rows (status + categories), or is the leftmost table
+                return table
+            }
+            for subview in view.subviews {
+                if let found = findSidebarTableView(in: subview) {
+                    return found
+                }
+            }
+            return nil
+        }
+
+        guard let sidebarTable = findSidebarTableView(in: contentView) else {
+            Issue.record("Could not find sidebar NSTableView in window contentView")
+            return
+        }
+
+        let firstRowRectInWindow = sidebarTable.convert(sidebarTable.rect(ofRow: 0), to: nil)
+
+        // In AppKit window coordinates (origin bottom-left), a row overlaps/clips into
+        // the traffic lights if its maxY exceeds closeRectInWindow.minY.
+        #expect(
+            firstRowRectInWindow.maxY <= closeRectInWindow.minY,
+            "Sidebar row 0 (\(firstRowRectInWindow)) overlaps traffic lights (\(closeRectInWindow))"
+        )
     }
 }

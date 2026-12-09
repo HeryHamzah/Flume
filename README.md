@@ -80,6 +80,10 @@ Rillport bundles its Manifest V3 extension inside `Rillport.app` for Google Chro
 | :---: | :---: |
 | ![Download with Rillport on YouTube](docs/images/extension-youtube.jpg) | ![Download with Rillport on Instagram](docs/images/extension-instagram.jpg) |
 
+| TikTok | Threads |
+| :---: | :---: |
+| ![Download with Rillport on TikTok](docs/images/extension-tiktok.jpg) | ![Download with Rillport on Threads](docs/images/extension-threads.jpg) |
+
 **How to install:**
 
 1. Open **Settings** in Rillport (click the **Settings** gear icon in the toolbar, press `⌘,`, or click **Open Browser Setup** in the sidebar) and select the **Browser** tab.
