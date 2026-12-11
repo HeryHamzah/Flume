@@ -470,4 +470,42 @@ struct DownloadEngineTests {
         #expect(later?.status == .paused)
         #expect(later?.downloadedBytes == 0)
     }
+
+    @Test("SegmentWorker downloads full stream when totalBytes is unknown even if supportsRanges is true")
+    func segmentWorkerIgnoresRangesWhenLengthUnknown() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 64 * 1024, seed: 99)
+        let expectedSHA256 = MockPayload.sha256Hex(of: payload)
+        await server.register(path: "/subtitle.zip", route: MockRoute(data: payload, supportsRanges: true))
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-unknown-len-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let partURL = tempDir.appending(path: "0.part")
+        let segments = SegmentPlanner.makeSegments(
+            totalBytes: nil,
+            supportsRanges: true,
+            maxConnections: 4
+        )
+        #expect(segments.count == 1)
+
+        try await SegmentWorker.download(
+            segment: segments[0],
+            from: baseURL.appending(path: "subtitle.zip"),
+            to: partURL,
+            supportsRanges: true,
+            hasKnownLength: false,
+            session: .shared,
+            onProgress: { _ in }
+        )
+
+        let downloaded = try Data(contentsOf: partURL)
+        #expect(downloaded.count == payload.count)
+        #expect(MockPayload.sha256Hex(of: downloaded) == expectedSHA256)
+    }
 }

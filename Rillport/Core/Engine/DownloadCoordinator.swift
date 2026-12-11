@@ -640,7 +640,7 @@ actor DownloadCoordinator {
         guard let item = items[id] else { return }
         let segments = item.segments
         let supportsRanges = item.supportsRanges
-        let hasKnownLength = item.totalBytes != nil
+        let hasKnownLength = (item.totalBytes ?? 0) > 0
         let headers = HTTPProber.headersForResolvedURL(
             item.requestHeaders,
             originalURL: item.url,

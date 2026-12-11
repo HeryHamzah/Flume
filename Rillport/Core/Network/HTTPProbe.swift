@@ -152,9 +152,10 @@ nonisolated struct HTTPProber: Sendable {
         let isHTML = http.value(forHTTPHeaderField: "Content-Type")?
             .localizedCaseInsensitiveContains("text/html") ?? false
 
-        // When HEAD succeeds without an explicit Accept-Ranges header (e.g. Cloudflare Workers/proxies),
-        // verify 206 support with a 1-byte Range GET unless disabled (e.g. preview) or HTML.
-        if allowRangeGetFallback, acceptRangesHeader == nil, !isHTML {
+        // When HEAD succeeds without an explicit Accept-Ranges header or without Content-Length
+        // (e.g. Cloudflare/PHP chunked responses), probe with a 1-byte Range GET to resolve
+        // both 206 support and total byte length from Content-Range.
+        if allowRangeGetFallback, (acceptRangesHeader == nil || headResult.contentLength == nil), !isHTML {
             if let rangeResult = try? await probeWithRangeGet(url: url, headers: headers) {
                 return HTTPProbeResult(
                     resolvedURL: rangeResult.resolvedURL,
@@ -162,7 +163,8 @@ nonisolated struct HTTPProber: Sendable {
                     contentLength: rangeResult.contentLength ?? headResult.contentLength,
                     acceptsRanges: rangeResult.acceptsRanges,
                     etag: rangeResult.etag ?? headResult.etag,
-                    lastModified: rangeResult.lastModified ?? headResult.lastModified
+                    lastModified: rangeResult.lastModified ?? headResult.lastModified,
+                    isHTMLPage: rangeResult.isHTMLPage || headResult.isHTMLPage
                 )
             }
         }

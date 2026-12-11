@@ -205,3 +205,9 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 ## 2026-12-11 — Release v1.0.1 Documentation, Changelog & DMG Packaging
 - Updated `docs/images/{app-main-window,app-add-download,extension-threads}.jpg`, `README.md`, `CHANGELOG.md`, and `scripts/package-dmg.sh` release notes with changes since `v1.0.0`.
 - **Verification:** `bash scripts/package-dmg.sh --release` (runs `RillportTests`, builds Universal `arm64 + x86_64` Release `Rillport-1.0.1.dmg`, and publishes GitHub Release `v1.0.1`).
+
+## 2026-12-11 — Fix 1-Byte Download Bug When HEAD Omits Content-Length (`HTTPProber`, `SegmentWorker`)
+- Fixed `HTTPProber.probe` in `Rillport/Core/Network/HTTPProbe.swift` to also fall back to `probeWithRangeGet` (`GET Range: bytes=0-0`) when `HEAD` returns `Accept-Ranges: bytes` without `Content-Length` (such as `sub-scene.com`), resolving total byte size from `Content-Range`.
+- Fixed `SegmentWorker.download` in `Rillport/Core/Engine/SegmentWorker.swift` and `DownloadCoordinator.executeSegments` to require `supportsRanges && hasKnownLength` before sending `Range:` headers, preventing `Range: bytes=0-0` (1-byte downloads) when `totalBytes` is unknown.
+- Added regression test `DownloadEngineTests/segmentWorkerIgnoresRangesWhenLengthUnknown()`.
+- **Verification:** `bash scripts/init.sh` (Debug build + 65/65 `RillportTests` passing).

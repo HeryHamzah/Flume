@@ -75,7 +75,8 @@ nonisolated enum SegmentWorker {
         limiters: [SpeedLimiter] = [],
         onProgress: @Sendable (Int64) async -> Void
     ) async throws {
-        if supportsRanges && segment.isCompleted {
+        let useRangedTransfer = supportsRanges && hasKnownLength
+        if useRangedTransfer && segment.isCompleted {
             return
         }
 
@@ -86,7 +87,7 @@ nonisolated enum SegmentWorker {
         }
 
         let resumeOffset: Int64
-        if supportsRanges {
+        if useRangedTransfer {
             resumeOffset = segment.startOffset + segment.downloadedBytes
             if resumeOffset > segment.endOffset {
                 return
@@ -101,7 +102,7 @@ nonisolated enum SegmentWorker {
             throw HTTPProbeError.invalidResponse
         }
 
-        if supportsRanges {
+        if useRangedTransfer {
             guard http.statusCode == 206 else {
                 if http.statusCode == 200 {
                     throw SegmentWorkerError.missingRangeSupport
