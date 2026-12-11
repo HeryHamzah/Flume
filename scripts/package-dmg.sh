@@ -176,10 +176,10 @@ if [[ "$PUBLISH_RELEASE" == true ]]; then
 
 ### Changelog
 
-- **IDM-style floating popups**: Clicking **Download with Rillport** in your browser now opens a standalone **Download File Info** window directly over your browser (without forcing the Main Window open) with per-category remembered folders and **Download Later**, followed by a floating **Download Status** window with live `%` title, **Speed Limit**, **On Completion** actions, and collapsible connection details.
-- **Cleaner UI & plain-English copy**: Refreshed Inspector (file icon, quick actions, segmented connection bar, collapsible technical details), inline table quick actions, smart clipboard URL prefill (`⌘N`), and friendlier wording across Settings and status labels.
+- **IDM-style floating popups**: Clicking **Download with Rillport** in your browser now opens a standalone **Download File Info** window directly over your browser (without forcing the Main Window open) with per-category remembered folders and **Download Later**, followed by a floating **Download Status** window with live \`%\` title, **Speed Limit**, **On Completion** actions, and collapsible connection details.
+- **Cleaner UI & plain-English copy**: Refreshed Inspector (file icon, quick actions, segmented connection bar, collapsible technical details), inline table quick actions, smart clipboard URL prefill (\`⌘N\`), and friendlier wording across Settings and status labels.
 - **Context-aware link actions & video page detection**: Distinguishes **Copy Download Link** vs **Copy Page Link**, adds **Download Again** and **Open Page in Browser**, auto-detects pasted Instagram/Threads/YouTube/TikTok links, and warns if a direct link returns an HTML webpage.
-- **Bug fixes**: Fixed GitHub/CDN cross-origin redirect `401` errors on probe/download (`c7782e3`), fixed Threads extractor picking up comment videos instead of the target post, and fixed **Cancel** in the Progress window so it pauses instead of deleting the item.
+- **Bug fixes**: Fixed GitHub/CDN cross-origin redirect \`401\` errors on probe/download (\`c7782e3\`), fixed Threads extractor picking up comment videos instead of the target post, and fixed **Cancel** in the Progress window so it pauses instead of deleting the item.
 
 > **Install:** Open \`Rillport-${VERSION}.dmg\`, drag **Rillport.app** to **Applications**, and if macOS blocks first launch, click **Done** → **System Settings → Privacy & Security → Open Anyway**.
 >
