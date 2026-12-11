@@ -4,9 +4,9 @@
   <p>A native macOS download manager and media grabber inspired by Internet Download Manager (IDM), engineered with Swift, SwiftUI, and Swift Concurrency.</p>
 </div>
 
-| Main Window, Inspector & Progress Popup | Add Download |
-| :---: | :---: |
-| ![Rillport Main Window and Progress Popup](docs/images/app-main-window.jpg) | ![Rillport Add Download](docs/images/app-add-download.jpg) |
+| Main Window, Inspector & Progress Popup | Add Download | Download File Info |
+| :---: | :---: | :---: |
+| ![Rillport Main Window and Progress Popup](docs/images/app-main-window.jpg) | ![Rillport Add Download](docs/images/app-add-download.jpg) | ![Rillport Download File Info](docs/images/app-download-file-info.jpg) |
 
 ---
 
