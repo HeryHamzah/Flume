@@ -12,17 +12,32 @@ struct MainWindowView: View {
         NavigationSplitView {
             sidebar
         } detail: {
-            DownloadTableView(appState: appState)
+            VStack(spacing: 0) {
+                DownloadTableView(appState: appState)
+                Divider()
+                statusFooter
+            }
         }
         .inspector(isPresented: $appState.isInspectorPresented) {
             DownloadInspectorView(
                 item: appState.selectedItem,
                 onCopyURL: { item in appState.copyURL(for: item) },
-                onRevealInFinder: { item in appState.revealInFinder(item) }
+                onRevealInFinder: { item in appState.revealInFinder(item) },
+                onOpenFile: { item in appState.openDownloadedFile(item) },
+                onDownloadAgain: { item in appState.downloadAgain(item) },
+                onOpenInBrowser: { item in appState.openInBrowser(item) },
+                onTogglePauseResume: { item in
+                    if item.status.isPausable {
+                        appState.requestPause(ids: [item.id])
+                    } else if item.status.isResumable {
+                        appState.resume(id: item.id)
+                    }
+                },
+                onOpenProgressWindow: { item in appState.openProgressWindow(for: item.id) }
             )
             .inspectorColumnWidth(min: 250, ideal: 290, max: 360)
         }
-        .searchable(text: $appState.searchText, placement: .toolbar, prompt: "Filter downloads")
+        .searchable(text: $appState.searchText, placement: .toolbar, prompt: "Search downloads")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
@@ -88,7 +103,7 @@ struct MainWindowView: View {
                 appState.cancelDelete()
             }
         } message: {
-            Text("This removes the selected item(s) from Rillport and deletes any incomplete staging data. Completed files on disk are kept.")
+            Text("This removes the selected item(s) from the list. Incomplete temporary files will be deleted, while finished files already saved on your Mac are kept.")
         }
         .confirmationDialog(
             nonResumablePauseTitle,
@@ -102,7 +117,7 @@ struct MainWindowView: View {
                 appState.cancelNonResumablePause()
             }
         } message: {
-            Text("This server does not support resuming. If you pause now, resuming later will restart from 0%, and the link may expire if left paused for too long.")
+            Text("This website doesn't support pausing and resuming. If you pause now, the download will restart from 0% later.")
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let firstValid = urls.first(where: { CategoryRouter.validateHTTPURL($0.absoluteString) != nil }) else {
@@ -191,6 +206,32 @@ struct MainWindowView: View {
         .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
     }
 
+    private var statusFooter: some View {
+        let activeCount = appState.downloads.filter { $0.status.isActive }.count
+        return HStack(spacing: 10) {
+            if activeCount > 0 {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 7, height: 7)
+                Text("\(activeCount) active • \(DownloadFormatters.speed(appState.totalActiveSpeed))")
+                    .monospacedDigit()
+            } else {
+                Text("\(appState.downloads.count) downloads • Idle")
+                    .monospacedDigit()
+            }
+            Spacer()
+            if appState.ipcServerPort != nil {
+                Label("Browser Ready", systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.bar)
+    }
+
     private var browserSetupBanner: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 6) {
@@ -209,7 +250,7 @@ struct MainWindowView: View {
                 .accessibilityLabel("Dismiss browser extension tip")
             }
 
-            Text("Open Settings and follow the 3-step setup to catch browser downloads and web videos.")
+            Text("Connect your browser to catch downloads and save web videos automatically.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 

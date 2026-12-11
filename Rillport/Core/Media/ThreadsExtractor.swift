@@ -99,22 +99,64 @@ nonisolated enum ThreadsExtractor {
     }
 
     static func extractVideoURL(fromHTML html: String, shortcode: String?) -> URL? {
-        let searchRange: Range<String.Index>
         if let shortcode,
            let codeRange = html.range(of: "\"code\":\"\(shortcode)\"")
         {
-            searchRange = codeRange.upperBound..<html.endIndex
-        } else {
-            searchRange = html.startIndex..<html.endIndex
+            // Scope extraction strictly to the JSON object enclosing `"code":"<shortcode>"`
+            // because Threads places `"video_versions"` before `"code"`, and replies appear later.
+            if let postRange = enclosingJSONObjectRange(in: html, around: codeRange.lowerBound) {
+                return firstVideoVersionsURL(in: html, range: postRange)
+            }
+            return nil
         }
 
-        if let extracted = firstVideoVersionsURL(in: html, range: searchRange) {
-            return extracted
-        }
-        if searchRange.lowerBound != html.startIndex {
-            return firstVideoVersionsURL(in: html, range: html.startIndex..<html.endIndex)
+        return firstVideoVersionsURL(in: html, range: html.startIndex..<html.endIndex)
+    }
+
+    /// Finds the `{ ... }` JSON object range enclosing `anchor` within a bounded window.
+    private static func enclosingJSONObjectRange(
+        in text: String,
+        around anchor: String.Index
+    ) -> Range<String.Index>? {
+        let lowerBound = text.index(anchor, offsetBy: -65_536, limitedBy: text.startIndex) ?? text.startIndex
+        var depth = 0
+        var inString = false
+        var index = anchor
+
+        while index > lowerBound {
+            index = text.index(before: index)
+            let ch = text[index]
+            if ch == "\"" && !isEscapedQuote(in: text, at: index, lowerBound: lowerBound) {
+                inString.toggle()
+            } else if !inString {
+                if ch == "}" {
+                    depth += 1
+                } else if ch == "{" {
+                    if depth == 0 {
+                        if let objectEnd = matchingDelimiterEnd(in: text, from: index, open: "{", close: "}") {
+                            return index..<text.index(after: objectEnd)
+                        }
+                        return nil
+                    }
+                    depth -= 1
+                }
+            }
         }
         return nil
+    }
+
+    private static func isEscapedQuote(in text: String, at quoteIndex: String.Index, lowerBound: String.Index) -> Bool {
+        var slashCount = 0
+        var cursor = quoteIndex
+        while cursor > lowerBound {
+            cursor = text.index(before: cursor)
+            if text[cursor] == "\\" {
+                slashCount += 1
+            } else {
+                break
+            }
+        }
+        return slashCount % 2 == 1
     }
 
     private static func firstVideoVersionsURL(in html: String, range: Range<String.Index>) -> URL? {
@@ -122,7 +164,7 @@ nonisolated enum ThreadsExtractor {
             return nil
         }
         let arrayStart = html.index(before: keyRange.upperBound)
-        guard let arrayEnd = matchingBracketEnd(in: html, from: arrayStart) else {
+        guard let arrayEnd = matchingDelimiterEnd(in: html, from: arrayStart, open: "[", close: "]") else {
             return nil
         }
 
@@ -156,8 +198,13 @@ nonisolated enum ThreadsExtractor {
         return nil
     }
 
-    /// Finds the closing `]` matching the opening `[` at `start`, ignoring brackets inside JSON strings.
-    private static func matchingBracketEnd(in text: String, from start: String.Index) -> String.Index? {
+    /// Finds the closing delimiter matching `open` at `start`, ignoring delimiters inside JSON strings.
+    private static func matchingDelimiterEnd(
+        in text: String,
+        from start: String.Index,
+        open: Character,
+        close: Character
+    ) -> String.Index? {
         var depth = 0
         var inString = false
         var escaped = false
@@ -172,9 +219,9 @@ nonisolated enum ThreadsExtractor {
             } else if ch == "\"" {
                 inString.toggle()
             } else if !inString {
-                if ch == "[" {
+                if ch == open {
                     depth += 1
-                } else if ch == "]" {
+                } else if ch == close {
                     depth -= 1
                     if depth == 0 {
                         return index

@@ -27,7 +27,7 @@ struct MenuBarExtraView: View {
             Divider()
 
             if activeOrPausedItems.isEmpty {
-                Text("No active transfers")
+                Text("Ready — No active downloads")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -36,23 +36,28 @@ struct MenuBarExtraView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(activeOrPausedItems.prefix(6)) { item in
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text(item.filename)
-                                        .font(.callout)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Spacer()
-                                    Text(item.status == .downloading
-                                         ? DownloadFormatters.speed(item.bytesPerSecond)
-                                         : item.statusLabel)
-                                    .font(.caption)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                            Button {
+                                appState.openProgressWindow(for: item.id)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack {
+                                        Text(item.filename)
+                                            .font(.callout)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                        Spacer()
+                                        Text(item.status == .downloading
+                                             ? DownloadFormatters.speed(item.bytesPerSecond)
+                                             : item.statusLabel)
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                    }
+                                    ProgressView(value: item.progress ?? 0, total: 1)
+                                        .progressViewStyle(.linear)
                                 }
-                                ProgressView(value: item.progress ?? 0, total: 1)
-                                    .progressViewStyle(.linear)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -74,7 +79,7 @@ struct MenuBarExtraView: View {
 
                 Spacer()
 
-                Button("Open Window") {
+                Button("Open Rillport") {
                     openMainWindow()
                 }
                 Button("Quit") {

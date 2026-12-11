@@ -88,11 +88,18 @@ final class AppState {
         didSet { settings.routeByCategory = routeDownloadsByCategory }
     }
     var defaultDestinationDirectory: URL
+    var completionActions: [UUID: CompletionAction] = [:]
+    var perDownloadSpeedLimitsKBps: [UUID: Int] = [:]
+    var autoCloseProgressPopup: Bool {
+        didSet { settings.autoCloseProgressPopupOnCompletion = autoCloseProgressPopup }
+    }
 
     let coordinator: DownloadCoordinator
     let settings: SettingsStore
     let ipcServer = LocalIPCServer()
     let videoEngine = VideoEngineManager()
+    @ObservationIgnored
+    private let windowPresenter = FloatingWindowPresenter()
 
     @ObservationIgnored
     private var observationTask: Task<Void, Never>?
@@ -120,6 +127,7 @@ final class AppState {
 
         self.settings = resolvedSettings
         self.routeDownloadsByCategory = resolvedSettings.routeByCategory
+        self.autoCloseProgressPopup = resolvedSettings.autoCloseProgressPopupOnCompletion
         self.defaultDestinationDirectory = downloadsDir
         let resolvedCoordinator = coordinator ?? DownloadCoordinator(
             resumeStore: ResumeStore(stagingRoot: stagingRoot),
@@ -292,30 +300,50 @@ final class AppState {
                 url: payload.url,
                 filename: payload.filename,
                 requestHeaders: payload.headers,
-                kind: resolvedKind
+                kind: resolvedKind,
+                startImmediately: true,
+                openProgressWindow: settings.showProgressPopupForBrowserDownloads
             )
             return
         }
 
-        pendingAddURLString = payload.url.absoluteString
-        pendingAddFilename = payload.filename ?? ""
-        pendingAddHeaders = payload.headers
-        pendingAddKind = resolvedKind
-        isAddSheetPresented = true
-        NSApp.activate(ignoringOtherApps: true)
+        let prompt = DownloadPromptRequest(
+            url: payload.url,
+            filename: payload.filename,
+            headers: payload.headers,
+            sourcePageURL: payload.sourcePageURL,
+            kind: resolvedKind
+        )
+        windowPresenter.presentPrompt(prompt, appState: self)
     }
 
+    @discardableResult
     func addDownload(
         url: URL,
         destinationDirectory: URL? = nil,
         filename: String? = nil,
         categoryOverride: DownloadCategory? = nil,
         requestHeaders: [String: String] = [:],
-        kind: DownloadKind = .direct
-    ) {
-        let baseDest = destinationDirectory ?? defaultDestinationDirectory
-        let bookmarkData: Data? = if let destinationDirectory {
-            try? destinationDirectory.bookmarkData(
+        kind: DownloadKind = .direct,
+        startImmediately: Bool = true,
+        openProgressWindow: Bool = false
+    ) -> UUID {
+        let resolvedName = filename ?? HTTPProber.extractFilename(contentDisposition: nil, url: url)
+        let resolvedCategory = categoryOverride ?? DownloadCategory.infer(fromFilename: resolvedName)
+        let rememberedFolder = settings.folder(for: resolvedCategory)
+        let explicitOrRemembered = destinationDirectory ?? rememberedFolder
+        let routedDest: URL
+        if let explicitOrRemembered {
+            routedDest = explicitOrRemembered
+        } else {
+            routedDest = CategoryRouter.destinationDirectory(
+                for: resolvedCategory,
+                baseDirectory: defaultDestinationDirectory,
+                routeByCategory: routeDownloadsByCategory
+            )
+        }
+        let bookmarkData: Data? = if let explicitOrRemembered {
+            try? explicitOrRemembered.bookmarkData(
                 options: [.withSecurityScope],
                 includingResourceValuesForKeys: nil,
                 relativeTo: nil
@@ -323,25 +351,70 @@ final class AppState {
         } else {
             nil
         }
-        let resolvedName = filename ?? HTTPProber.extractFilename(contentDisposition: nil, url: url)
-        let resolvedCategory = categoryOverride ?? DownloadCategory.infer(fromFilename: resolvedName)
-        let routedDest = CategoryRouter.destinationDirectory(
-            for: resolvedCategory,
-            baseDirectory: baseDest,
-            routeByCategory: routeDownloadsByCategory
-        )
+        let downloadID = UUID()
         Task {
-            let id = await coordinator.enqueue(
+            _ = await coordinator.enqueue(
+                id: downloadID,
                 url: url,
                 destinationDirectory: routedDest,
                 filename: filename,
                 destinationBookmarkData: bookmarkData,
                 requestHeaders: requestHeaders,
                 kind: kind,
-                startImmediately: true
+                startImmediately: startImmediately
             )
-            RillportLog.ui.info("Enqueued download \(id.uuidString, privacy: .public)")
+            RillportLog.ui.info("Enqueued download \(downloadID.uuidString, privacy: .public)")
         }
+        if openProgressWindow {
+            windowPresenter.presentProgress(downloadID: downloadID, appState: self)
+        }
+        return downloadID
+    }
+
+    func openProgressWindow(for id: UUID) {
+        windowPresenter.presentProgress(downloadID: id, appState: self)
+    }
+
+    func setPerDownloadSpeedLimit(id: UUID, kbps: Int) {
+        let clamped = max(0, kbps)
+        if clamped > 0 {
+            perDownloadSpeedLimitsKBps[id] = clamped
+        } else {
+            perDownloadSpeedLimitsKBps.removeValue(forKey: id)
+        }
+        let bytesPerSec: Int64? = clamped > 0 ? Int64(clamped) * 1024 : nil
+        Task {
+            await coordinator.setSpeedLimit(id: id, bytesPerSecond: bytesPerSec)
+        }
+    }
+
+    func openDownloadedFile(_ item: DownloadItem) {
+        let fileURL = item.destinationDirectory.appending(path: item.filename)
+        NSWorkspace.shared.open(fileURL)
+    }
+
+    func openInBrowser(_ item: DownloadItem) {
+        NSWorkspace.shared.open(item.url)
+    }
+
+    @discardableResult
+    func downloadAgain(_ item: DownloadItem) -> UUID {
+        let effectiveKind: DownloadKind = item.kind == .page ? .page : DownloadKind.infer(from: item.url)
+        return addDownload(
+            url: item.url,
+            destinationDirectory: item.destinationDirectory,
+            filename: effectiveKind == .page ? nil : item.filename,
+            categoryOverride: item.category,
+            requestHeaders: item.requestHeaders,
+            kind: effectiveKind,
+            startImmediately: true,
+            openProgressWindow: settings.showProgressPopupForManualDownloads
+        )
+    }
+
+    func clipboardHTTPURL() -> URL? {
+        guard let raw = NSPasteboard.general.string(forType: .string) else { return nil }
+        return CategoryRouter.validateHTTPURL(raw)
     }
 
     var canPauseSelected: Bool {
@@ -464,12 +537,25 @@ final class AppState {
                 let previousIDs = Set(self.downloads.filter { $0.status == .completed }.map(\.id))
                 self.downloads = snapshot
 
-                if self.settings.notifyOnCompletion {
-                    for item in snapshot where item.status == .completed
-                        && !previousIDs.contains(item.id)
-                        && !self.notifiedCompletedIDs.contains(item.id)
-                    {
-                        self.notifiedCompletedIDs.insert(item.id)
+                for item in snapshot where item.status == .completed
+                    && !previousIDs.contains(item.id)
+                    && !self.notifiedCompletedIDs.contains(item.id)
+                {
+                    self.notifiedCompletedIDs.insert(item.id)
+                    let action = self.completionActions.removeValue(forKey: item.id) ?? .doNothing
+                    self.perDownloadSpeedLimitsKBps.removeValue(forKey: item.id)
+                    switch action {
+                    case .doNothing:
+                        break
+                    case .showInFinder:
+                        self.revealInFinder(item)
+                    case .openFile:
+                        self.openDownloadedFile(item)
+                    }
+                    if self.autoCloseProgressPopup {
+                        self.windowPresenter.closeProgress(downloadID: item.id)
+                    }
+                    if self.settings.notifyOnCompletion {
                         await CompletionNotifier.notifyCompleted(
                             filename: item.filename,
                             totalBytes: item.totalBytes ?? item.downloadedBytes
@@ -494,14 +580,6 @@ extension DownloadItem {
 
     /// Sort helper for SwiftUI `TableColumn` sorting by status label.
     var statusLabel: String {
-        switch status {
-        case .queued: return "Queued"
-        case .probing: return "Probing"
-        case .downloading: return "Downloading"
-        case .paused: return "Paused"
-        case .assembling: return "Assembling"
-        case .completed: return "Completed"
-        case .failed: return "Failed"
-        }
+        status.plainLabel
     }
 }

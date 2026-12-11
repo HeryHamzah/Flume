@@ -13,6 +13,8 @@ struct SettingsView: View {
     @AppStorage("rillport.browserIntegrationEnabled") private var browserIntegrationEnabled = true
     @AppStorage("rillport.browserIPCPort") private var browserIPCPort = 49152
     @AppStorage("rillport.autoStartBrowserDownloads") private var autoStartBrowserDownloads = false
+    @AppStorage("rillport.showProgressPopupForBrowserDownloads") private var showProgressPopupForBrowserDownloads = true
+    @AppStorage("rillport.showProgressPopupForManualDownloads") private var showProgressPopupForManualDownloads = false
     @AppStorage("rillport.didDismissBrowserBanner") private var didDismissBrowserBanner = false
 
     @State private var browserLaunchFeedback: String?
@@ -29,7 +31,7 @@ struct SettingsView: View {
 
             connectionsTab
                 .tabItem {
-                    Label("Connections", systemImage: "arrow.triangle.branch")
+                    Label("Speed & Queue", systemImage: "arrow.triangle.branch")
                 }
                 .tag(SettingsTab.connections)
 
@@ -56,8 +58,8 @@ struct SettingsView: View {
 
     private var generalTab: some View {
         Form {
-            Section("Destination") {
-                LabeledContent("Download Folder") {
+            Section("Folders") {
+                LabeledContent("Default Folder") {
                     HStack {
                         Text(appState.defaultDestinationDirectory.path(percentEncoded: false))
                             .font(.caption)
@@ -72,11 +74,22 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Toggle("Organize downloads into category subfolders", isOn: $routeByCategory)
+                Toggle("Sort files into category folders", isOn: $routeByCategory)
+
+                let remembered = appState.settings.allCustomCategoryFolders()
+                if !remembered.isEmpty {
+                    LabeledContent("Remembered Folders") {
+                        Button("Reset Category Folders") {
+                            appState.settings.clearAllCategoryFolders()
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
 
-            Section("Notifications") {
-                Toggle("Notify when downloads complete", isOn: $notifyOnCompletion)
+            Section("Popups & Notifications") {
+                Toggle("Show floating Progress window for manual downloads (⌘N)", isOn: $showProgressPopupForManualDownloads)
+                Toggle("Notify when downloads finish", isOn: $notifyOnCompletion)
             }
         }
         .formStyle(.grouped)
@@ -85,20 +98,24 @@ struct SettingsView: View {
 
     private var connectionsTab: some View {
         Form {
-            Section("Queue & Segments") {
+            Section("Queue & Speed") {
                 Stepper(
-                    "Max concurrent downloads: \(maxConcurrentDownloads)",
+                    "Simultaneous downloads: \(maxConcurrentDownloads)",
                     value: $maxConcurrentDownloads,
                     in: 1...8
                 )
                 .monospacedDigit()
 
                 Stepper(
-                    "Connections per download: \(defaultConnections)",
+                    "Connections per file: \(defaultConnections)",
                     value: $defaultConnections,
                     in: 1...16
                 )
                 .monospacedDigit()
+
+                Text("More connections can speed up large downloads on servers that support pause and resume.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -107,7 +124,7 @@ struct SettingsView: View {
 
     private var networkTab: some View {
         Form {
-            Section("Bandwidth Throttling") {
+            Section("Download Speed Limit") {
                 Picker("Global Speed Limit", selection: $globalSpeedLimitKBps) {
                     Text("Unlimited").tag(0)
                     Text("512 KB/s").tag(512)
@@ -178,37 +195,44 @@ struct SettingsView: View {
                 .padding(.vertical, 2)
             }
 
-            Section("Behavior") {
+            Section("Popups & Behavior") {
                 VStack(alignment: .leading, spacing: 4) {
-                    Toggle("Start downloads automatically", isOn: $autoStartBrowserDownloads)
-                    Text("Skip the confirmation window when sending links from your browser.")
+                    Toggle("Start browser downloads immediately", isOn: $autoStartBrowserDownloads)
+                    Text("Skip the Download File Info popup and start downloading right away.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+
+                Toggle("Show floating Progress window when browser download starts", isOn: $showProgressPopupForBrowserDownloads)
             }
 
-            Section("Video Downloads") {
-                LabeledContent("Video helper (yt-dlp + ffmpeg)") {
-                    HStack(spacing: 8) {
-                        if appState.isUpdatingVideoEngine {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("Downloading…")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if appState.isVideoEngineInstalled {
-                            Label("Installed", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                        } else {
-                            Text("Auto-downloads on first use")
-                                .foregroundStyle(.secondary)
-                        }
+            Section("Web Video Engine") {
+                VStack(alignment: .leading, spacing: 4) {
+                    LabeledContent("Video Engine (yt-dlp + ffmpeg)") {
+                        HStack(spacing: 8) {
+                            if appState.isUpdatingVideoEngine {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text("Downloading…")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else if appState.isVideoEngineInstalled {
+                                Label("Installed", systemImage: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                            } else {
+                                Text("Installs automatically on first use")
+                                    .foregroundStyle(.secondary)
+                            }
 
-                        Button(appState.isVideoEngineInstalled ? "Update" : "Install") {
-                            appState.installOrUpdateVideoEngine()
+                            Button(appState.isVideoEngineInstalled ? "Update" : "Install") {
+                                appState.installOrUpdateVideoEngine()
+                            }
+                            .disabled(appState.isUpdatingVideoEngine)
                         }
-                        .disabled(appState.isUpdatingVideoEngine)
                     }
+                    Text("Needed for YouTube, Instagram, TikTok, and Threads videos.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 if let err = appState.videoEngineError {

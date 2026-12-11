@@ -67,4 +67,58 @@ struct ThreadsExtractorTests {
         #expect(completed.status == .completed)
         #expect(completed.sha256 == expectedSHA256)
     }
+
+    @Test
+    func extractsVideoVersionsAppearingBeforeShortcodeInRealThreadsOrder() throws {
+        let html = #"""
+        <script type="application/json" data-sjs>
+        {
+          "main_post": {
+            "media_type": 2,
+            "video_versions":[{"type":101,"width":1080,"height":1920,"url":"https:\/\/cdn.example.com\/main-post.mp4"}],
+            "code":"TARGET123",
+            "caption":{"text":"Main post"}
+          },
+          "replies": [
+            {
+              "media_type": 2,
+              "video_versions":[{"type":101,"width":720,"height":1280,"url":"https:\/\/cdn.example.com\/comment-video.mp4"}],
+              "code":"COMMENT456"
+            }
+          ]
+        }
+        </script>
+        """#
+
+        let extracted = try #require(
+            ThreadsExtractor.extractVideoURL(fromHTML: html, shortcode: "TARGET123")
+        )
+        #expect(extracted.absoluteString == "https://cdn.example.com/main-post.mp4")
+    }
+
+    @Test
+    func doesNotLeakIntoCommentVideoWhenTargetPostHasNullVideoVersions() {
+        let html = #"""
+        <script type="application/json" data-sjs>
+        {
+          "main_post": {
+            "media_type": 19,
+            "video_versions": null,
+            "code": "DgzCitzk-vg",
+            "product_type": "text_post"
+          },
+          "replies": [
+            {
+              "media_type": 2,
+              "video_versions": [{"type":101,"width":720,"height":1280,"url":"https:\/\/cdn.example.com\/comment-video.mp4"}],
+              "code": "De-sS1RjmFP"
+            }
+          ]
+        }
+        </script>
+        """#
+
+        let extracted = ThreadsExtractor.extractVideoURL(fromHTML: html, shortcode: "DgzCitzk-vg")
+        #expect(extracted == nil)
+    }
 }

@@ -159,6 +159,7 @@ actor DownloadCoordinator {
 
     @discardableResult
     func enqueue(
+        id: UUID = UUID(),
         url: URL,
         destinationDirectory: URL,
         filename: String? = nil,
@@ -170,10 +171,13 @@ actor DownloadCoordinator {
         let rawName = filename ?? HTTPProber.extractFilename(contentDisposition: nil, url: url)
         let resolvedName = ResumeStore.sanitizeFilename(rawName)
         let item = DownloadItem(
+            id: id,
             url: url,
             destinationDirectory: destinationDirectory,
             filename: resolvedName,
-            status: .queued,
+            // "Download Later" (startImmediately == false) must start paused so
+            // scheduleNextIfPossible() does not auto-start it when another item finishes.
+            status: startImmediately ? .queued : .paused,
             destinationBookmarkData: destinationBookmarkData,
             requestHeaders: requestHeaders,
             kind: kind

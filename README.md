@@ -4,9 +4,9 @@
   <p>A native macOS download manager and media grabber inspired by Internet Download Manager (IDM), engineered with Swift, SwiftUI, and Swift Concurrency.</p>
 </div>
 
-| Main Window & Inspector | Add Download |
+| Main Window, Inspector & Progress Popup | Add Download |
 | :---: | :---: |
-| ![Rillport Main Window](docs/images/app-main-window.jpg) | ![Rillport Add Download](docs/images/app-add-download.jpg) |
+| ![Rillport Main Window and Progress Popup](docs/images/app-main-window.jpg) | ![Rillport Add Download](docs/images/app-add-download.jpg) |
 
 ---
 
@@ -27,10 +27,13 @@
   - **Chrome / Chromium MV3 Extension (`BrowserExtensions/chrome-mv3/`):** Intercepts browser downloads, adds a **"Download with Rillport"** context menu (links, video, audio), and shows a floating **"Download with Rillport"** overlay on web videos.
   - **Hybrid Handoff:** Sends URL, filename, `Cookie`, `Referer`, and `User-Agent` headers over loopback HTTP IPC (`127.0.0.1:49152`), falling back automatically to the `rillport://` URL scheme when `Rillport.app` is closed.
   - **Streaming & Social Media:** Pure-Swift HLS playlist parser & concurrent downloader (with quality variant selection), pure-Swift Threads video extractor, and auto-managed `yt-dlp` + `ffmpeg` support for YouTube, Instagram, TikTok, and other sites.
+- **IDM-Style Floating Popups:**
+  - **Download File Info:** Clicking **Download with Rillport** in your browser opens a standalone floating prompt directly over the browser—without forcing the Main Window open when running in the menu bar—complete with file size/type preview, per-category **Remember this folder**, **Download Later** (queued paused), and **Start Download**.
+  - **Download Status Progress Window:** Live `%` in the title bar, **Status** / **Speed Limit** (per-download) / **On Completion** (`Open file`, `Show in Finder`, auto-close) tabs, and collapsible multi-connection progress details.
 - **Native macOS UI:**
-  - `NavigationSplitView` sidebar (status filters + categories), sortable SwiftUI `Table` with `.monospacedDigit()` metrics, trailing `Inspector` (`⌘I`) with per-segment progress, and `AddDownloadSheet` (`⌘N`) with live probe preview and drag-and-drop URL support.
+  - `NavigationSplitView` sidebar (status filters + categories), sortable SwiftUI `Table` with inline quick actions, trailing `Inspector` (`⌘I`) with file icon, segmented connection map, and collapsible technical details, plus `AddDownloadSheet` (`⌘N`) with smart clipboard URL prefill and drag-and-drop URL support.
   - `MenuBarExtra` popover showing active transfers, aggregate speed, and `Pause All` / `Resume All`.
-  - `Reveal in Finder`, native completion notifications (`UNUserNotificationCenter`), and on-demand streaming SHA-256 verification.
+  - `Show in Finder`, `Download Again`, context-aware `Copy Download Link` / `Copy Page Link`, native completion notifications (`UNUserNotificationCenter`), and on-demand streaming SHA-256 verification.
 
 ---
 
@@ -108,7 +111,7 @@ Rillport bundles its Manifest V3 extension inside `Rillport.app` for Google Chro
 No Homebrew or manual Terminal installation is required. For MSE/DASH social video sites (such as YouTube, Instagram, or TikTok):
 
 - Rillport automatically downloads `yt-dlp_macos` (from `yt-dlp/yt-dlp` GitHub Releases) and a static `ffmpeg` binary (from `eugeneware/ffmpeg-static` GitHub Releases for `arm64`/`x64`) into `~/Library/Application Support/Rillport/bin/` on first page-video download.
-- You can also install or update them anytime via **Rillport → Settings (`⌘,`) → Browser → Video Downloads → Install / Update**.
+- You can also install or update them anytime via **Rillport → Settings (`⌘,`) → Browser → Web Video Engine → Install / Update**.
 
 ---
 
@@ -116,9 +119,9 @@ No Homebrew or manual Terminal installation is required. For MSE/DASH social vid
 
 ### Adding Downloads
 
-- **Manual URL (`⌘N`):** Press `⌘N` or click **+** in the toolbar, paste an HTTP/HTTPS URL, and Rillport automatically probes the filename, file size, and `206` resumability before starting.
+- **Manual URL (`⌘N`):** Press `⌘N` or click **+** in the toolbar (auto-prefills any HTTP/HTTPS URL on your clipboard), and Rillport checks the filename, size, resumability, and auto-detects supported social/video page links before starting.
 - **Drag and Drop:** Drag any HTTP/HTTPS URL directly onto the Rillport window to open the **Add Download** sheet pre-filled.
-- **Menu Bar:** Click the Rillport icon in the macOS menu bar and select **Add URL**, or monitor active transfers and click **Pause All** / **Resume All**.
+- **Menu Bar:** Click the Rillport icon in the macOS menu bar and select **Add URL**, click an active transfer to open its floating Progress Window, or click **Pause All** / **Resume All**.
 - **Browser Extension:**
   - Click any downloadable link to hand it off automatically (when interception is enabled).
   - Right-click any link, video, or audio element → **Download with Rillport**.
@@ -134,11 +137,11 @@ No Homebrew or manual Terminal installation is required. For MSE/DASH social vid
 | `⌘I` | Toggle trailing **Inspector** (segment progress, speed, URL, metadata, SHA-256) |
 | `Delete` (`⌫`) | Remove selected item(s) from Rillport and delete incomplete staging files (completed files on disk are kept) |
 | `⌘,` | Open **Settings** |
-| Right-click row | Context menu: **Pause**, **Resume**, **Reveal in Finder** (completed), **Copy URL**, **Delete** |
+| Right-click row | Context menu: **Pause**, **Resume**, **Open File** / **Show in Finder**, **Download Again**, **Show Progress Window**, **Open Page in Browser**, **Copy Download/Page Link**, **Delete** |
 
 ### Automatic Category Subfolders
 
-When **Organize downloads into category subfolders** is enabled (default), Rillport routes files into subfolders under your chosen download directory (defaults to `~/Downloads`):
+When **Sort files into category folders** is enabled (default), Rillport routes files into subfolders under your chosen download directory (defaults to `~/Downloads`), or saves directly to any custom folder remembered per category:
 
 | Category | Matched Extensions |
 | --- | --- |
@@ -150,10 +153,10 @@ When **Organize downloads into category subfolders** is enabled (default), Rillp
 
 ### Settings (`⌘,`)
 
-- **General:** Choose default download folder (with **Reset** back to `~/Downloads`), toggle category subfolder routing, and toggle completion notifications.
-- **Connections:** Configure **Max concurrent downloads** (`1–8`, default `3`) and **Connections per download** (`1–16`, default `4`).
-- **Network:** Set a global bandwidth limit (`Unlimited`, `512 KB/s`, `1 MB/s`, `5 MB/s`, `10 MB/s`, or a custom `KB/s` value).
-- **Browser:** Enable/disable the local IPC server, configure loopback port (default `49152`), toggle **Auto-start browser downloads without Add dialog**, and install/update the `yt-dlp + ffmpeg` video engine.
+- **General:** Choose default download folder (with **Reset** back to `~/Downloads`), toggle category folder sorting, reset remembered per-category folders, and toggle floating Progress window for manual `⌘N` downloads & completion notifications.
+- **Speed & Queue:** Configure **Simultaneous downloads** (`1–8`, default `3`) and **Connections per file** (`1–16`, default `4`).
+- **Network:** Set a global download speed limit (`Unlimited`, `512 KB/s`, `1 MB/s`, `5 MB/s`, `10 MB/s`, or a custom `KB/s` value).
+- **Browser:** Enable/disable the local IPC server, configure connection port (default `49152`), toggle **Start browser downloads immediately** & **Show floating Progress window**, and install/update the **Web Video Engine** (`yt-dlp + ffmpeg`).
 
 ### Verifying File Checksums (SHA-256)
 
@@ -173,16 +176,16 @@ When **Organize downloads into category subfolders** is enabled (default), Rillp
 
 ```text
 Rillport/
-├── App/            # AppState (@MainActor @Observable)
+├── App/            # AppState (@MainActor @Observable), FloatingWindowPresenter
 ├── Core/
 │   ├── Engine/     # DownloadCoordinator actor, SegmentWorker, HLSDownloadWorker, YTDLPWorker, SpeedLimiter
 │   ├── Integration/# BrowserHandoff, LocalIPCServer (127.0.0.1:49152)
 │   ├── Media/      # HLSPlaylistParser, ThreadsExtractor, VideoEngineManager
-│   ├── Models/     # Sendable domain models (DownloadItem, SegmentState, DownloadCategory)
+│   ├── Models/     # Sendable domain models (DownloadItem, SegmentState, DownloadCategory, CompletionAction)
 │   ├── Network/    # HTTPProber, RetryPolicy
 │   └── Storage/    # ResumeStore, HistoryStore, CategoryRouter, SettingsStore, ChecksumVerifier
-├── Features/       # MainWindow, Inspector, AddDownload, MenuBar, Settings
-├── Shared/         # DownloadFormatters, RillportLog (os.Logger), CompletionNotifier
+├── Features/       # MainWindow, Inspector, AddDownload, Popups, MenuBar, Settings
+├── Shared/         # Components (SegmentedProgressBar, FileTypeIconView), DownloadFormatters, RillportLog, CompletionNotifier
 └── RillportApp.swift
 BrowserExtensions/
 └── chrome-mv3/     # Manifest V3 Chrome/Chromium extension
@@ -212,10 +215,10 @@ Use `scripts/package-dmg.sh` to run `RillportTests`, build a Universal (`arm64` 
 
 ```bash
 # Build Universal .dmg + .sha256 locally
-bash scripts/package-dmg.sh --version 1.0.0
+bash scripts/package-dmg.sh --version 1.0.1
 
 # Build and publish to GitHub Releases via gh CLI (or add --draft for a draft release)
-bash scripts/package-dmg.sh --version 1.0.0 --release
+bash scripts/package-dmg.sh --version 1.0.1 --release
 ```
 
 Available flags: `--version <ver>`, `--output <dir>`, `--skip-tests`, `--release`, `--draft`, and `-h` / `--help`.

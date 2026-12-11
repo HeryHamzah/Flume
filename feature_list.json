@@ -118,6 +118,20 @@
       ],
       "passes": true,
       "evidence": "Rillport/Core/Integration/{BrowserHandoff,LocalIPCServer}.swift, Rillport/Core/Media/HLSPlaylistParser.swift, Rillport/Core/Engine/HLSDownloadWorker.swift, BrowserExtensions/chrome-mv3/ + HLSPlaylistParserTests, HLSDownloadTests, BrowserHandoffTests (37/37 RillportTests passing via scripts/init.sh)"
+    },
+    {
+      "id": "F010",
+      "category": "ui",
+      "title": "v1.0.1 Copywriting, UI/UX Refresh & IDM-Style Popups",
+      "description": "Polish UI copywriting to plain English, refresh Main Window/Inspector/Table/Settings UX, and add background-friendly IDM-style floating Download File Info & Download Status progress windows.",
+      "acceptance_criteria": [
+        "Plain-English copywriting across Inspector, Table, Add Download, Menu Bar, and Settings",
+        "Floating Download File Info window opens over browser without forcing Main Window open, supporting per-category remembered folders and Download Later",
+        "Floating Download Status window displays live % title, Status, Speed Limit, On Completion tabs, and collapsible connection details",
+        "Refreshed Inspector (file icon, quick actions, segmented progress bar, collapsible technical details), inline table actions, and smart clipboard prefill"
+      ],
+      "passes": true,
+      "evidence": "Rillport/App/FloatingWindowPresenter.swift, Rillport/Features/Popups/{DownloadFileInfoView,DownloadProgressWindowView}.swift, Rillport/Shared/Components/SegmentedProgressBar.swift, refreshed MainWindow/Inspector/Table/AddSheet/MenuBar/Settings + SettingsStoreTests, DownloadEngineTests, FormattingAndStateTests (61/61 RillportTests passing via scripts/init.sh)"
     }
   ]
 }

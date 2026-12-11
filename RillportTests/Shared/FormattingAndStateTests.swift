@@ -85,4 +85,63 @@ struct FormattingAndStateTests {
             "Sidebar row 0 (\(firstRowRectInWindow)) overlaps traffic lights (\(closeRectInWindow))"
         )
     }
+
+    @Test("DownloadStatus plainLabel uses clear non-technical copy")
+    func plainEnglishStatusLabelsAndCompletionActions() {
+        #expect(DownloadStatus.queued.plainLabel == "Waiting")
+        #expect(DownloadStatus.probing.plainLabel == "Checking file…")
+        #expect(DownloadStatus.downloading.plainLabel == "Downloading")
+        #expect(DownloadStatus.paused.plainLabel == "Paused")
+        #expect(DownloadStatus.assembling.plainLabel == "Finalizing…")
+        #expect(DownloadStatus.completed.plainLabel == "Completed")
+        #expect(DownloadStatus.failed("Timeout").plainLabel == "Failed")
+
+        #expect(CompletionAction.doNothing.displayName == "Do nothing")
+        #expect(CompletionAction.showInFinder.displayName == "Show in Finder")
+        #expect(CompletionAction.openFile.displayName == "Open file")
+    }
+
+    @MainActor
+    @Test("Browser handoff opens floating prompt without presenting MainWindow add sheet")
+    func handleBrowserHandoffUsesFloatingPromptWithoutOpeningAddSheet() {
+        let suiteName = "com.rillport.tests.handoff.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = SettingsStore(defaults: defaults)
+        settings.autoStartBrowserDownloads = false
+        let appState = AppState(settings: settings, startIPCServer: false)
+
+        let payload = BrowserHandoffPayload(
+            url: URL(string: "https://example.com/archive.zip")!,
+            filename: "archive.zip"
+        )
+        appState.handleBrowserHandoff(payload)
+
+        #expect(appState.isAddSheetPresented == false)
+    }
+
+    @Test("DownloadKind infers page vs direct URLs and exposes context-aware copy labels")
+    func downloadKindInferenceAndCopyLabels() {
+        let igReel = URL(string: "https://www.instagram.com/reel/DgdXP7MBPFz/")!
+        let threadsPost = URL(string: "https://www.threads.com/@user/post/DgrASSwFf3t")!
+        let ytWatch = URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!
+        let directMP4 = URL(string: "https://cdn.instagram.com/video/sample.mp4")!
+        let directZip = URL(string: "https://github.com/org/repo/releases/download/v1.0/app.zip")!
+
+        #expect(DownloadKind.infer(from: igReel) == .page)
+        #expect(DownloadKind.infer(from: threadsPost) == .page)
+        #expect(DownloadKind.infer(from: ytWatch) == .page)
+        #expect(DownloadKind.infer(from: directMP4) == .direct)
+        #expect(DownloadKind.infer(from: directZip) == .direct)
+
+        let dest = FileManager.default.temporaryDirectory
+        let pageItem = DownloadItem(url: igReel, destinationDirectory: dest, filename: "reel.mp4", kind: .page)
+        let directItem = DownloadItem(url: directZip, destinationDirectory: dest, filename: "app.zip", kind: .direct)
+
+        #expect(pageItem.copyLinkLabel == "Copy Page Link")
+        #expect(pageItem.sourceLinkLabel == "Video Page")
+        #expect(directItem.copyLinkLabel == "Copy Download Link")
+        #expect(directItem.sourceLinkLabel == "Download Link")
+    }
 }

@@ -11,6 +11,7 @@ struct AddDownloadSheet: View {
     @State private var selectedCategory: DownloadCategory = .other
     @State private var hasManualCategoryOverride = false
     @State private var customDestinationDirectory: URL?
+    @State private var rememberFolderForCategory: Bool = false
     @State private var probeResult: HTTPProbeResult?
     @State private var probeError: String?
     @State private var isProbing = false
@@ -35,21 +36,21 @@ struct AddDownloadSheet: View {
                                     startDownload()
                                 }
                             }
-                        Button("Probe") {
+                        Button("Check File") {
                             triggerProbe()
                         }
                         .disabled(validatedURL == nil || isProbing)
                     }
 
                     if !urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && validatedURL == nil {
-                        Text("Enter a valid HTTP or HTTPS URL.")
+                        Text("Please enter a valid http:// or https:// link.")
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
                 }
 
-                Section("Preview & Destination") {
-                    TextField("Filename", text: $filenameText)
+                Section("File & Destination") {
+                    TextField("Save As", text: $filenameText)
                         .textFieldStyle(.roundedBorder)
 
                     Picker("Category", selection: $selectedCategory) {
@@ -57,13 +58,20 @@ struct AddDownloadSheet: View {
                             Text(category.displayName).tag(category)
                         }
                     }
-                    .onChange(of: selectedCategory) { _, _ in
+                    .onChange(of: selectedCategory) { _, newCategory in
                         hasManualCategoryOverride = true
+                        if let remembered = appState.settings.folder(for: newCategory) {
+                            customDestinationDirectory = remembered
+                            rememberFolderForCategory = true
+                        } else {
+                            customDestinationDirectory = nil
+                            rememberFolderForCategory = false
+                        }
                     }
 
-                    Toggle("Route to category subfolder", isOn: $appState.routeDownloadsByCategory)
+                    Toggle("Save in category folder", isOn: $appState.routeDownloadsByCategory)
 
-                    LabeledContent("Destination") {
+                    LabeledContent("Save To") {
                         HStack(spacing: 8) {
                             Text(destinationPreviewURL.path(percentEncoded: false))
                                 .font(.caption)
@@ -77,26 +85,33 @@ struct AddDownloadSheet: View {
                             if customDestinationDirectory != nil {
                                 Button("Reset") {
                                     customDestinationDirectory = nil
+                                    rememberFolderForCategory = false
+                                    appState.settings.setFolder(nil, for: selectedCategory)
                                 }
                                 .controlSize(.small)
                             }
                         }
                     }
 
+                    Toggle(
+                        "Remember this folder for \"\(selectedCategory.displayName)\"",
+                        isOn: $rememberFolderForCategory
+                    )
+
                     if downloadKind == .page {
-                        Label("Social / Video Page (auto-extract best MP4)", systemImage: "film")
+                        Label("Web Video (auto-saves best MP4)", systemImage: "film")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
 
                     if !requestHeaders.isEmpty {
-                        Label("Includes browser cookies/headers", systemImage: "lock.shield")
+                        Label("Using browser session", systemImage: "lock.shield")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
 
                     if !hlsVariants.isEmpty {
-                        Picker("Quality Variant", selection: $selectedHLSVariantURL) {
+                        Picker("Video Quality", selection: $selectedHLSVariantURL) {
                             ForEach(hlsVariants) { variant in
                                 Text(variant.displayLabel).tag(Optional(variant.url))
                             }
@@ -107,7 +122,7 @@ struct AddDownloadSheet: View {
                         HStack(spacing: 8) {
                             ProgressView()
                                 .controlSize(.small)
-                            Text("Probing remote server…")
+                            Text("Checking file info…")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -116,12 +131,17 @@ struct AddDownloadSheet: View {
                             Text(probeResult.contentLength.map(DownloadFormatters.byteCount) ?? "Unknown")
                                 .monospacedDigit()
                         }
-                        LabeledContent("Resumable") {
-                            Text(probeResult.acceptsRanges ? "Yes (206 Partial Content)" : "No (Single-stream)")
+                        LabeledContent("Can Resume") {
+                            Text(probeResult.acceptsRanges ? "Yes" : "No (starts from beginning if paused)")
                                 .foregroundStyle(probeResult.acceptsRanges ? .green : .secondary)
                         }
+                        if probeResult.isHTMLPage {
+                            Label("This link points to a webpage (HTML), not a direct file.", systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
                     } else if let probeError {
-                        Text("Probe warning: \(probeError)")
+                        Text("Couldn't preview file info: \(probeError)")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
@@ -130,15 +150,21 @@ struct AddDownloadSheet: View {
             .formStyle(.grouped)
 
             HStack {
-                Spacer()
                 Button("Cancel", role: .cancel) {
                     probeTask?.cancel()
                     clearPendingState()
                     dismiss()
                 }
-                Button("Download", action: startDownload)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(validatedURL == nil)
+                Spacer()
+                Button("Download Later") {
+                    startDownload(startImmediately: false)
+                }
+                .disabled(validatedURL == nil)
+                Button("Start Download") {
+                    startDownload(startImmediately: true)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(validatedURL == nil)
             }
         }
         .padding(20)
@@ -147,6 +173,8 @@ struct AddDownloadSheet: View {
             if !appState.pendingAddURLString.isEmpty {
                 urlText = appState.pendingAddURLString
                 appState.pendingAddURLString = ""
+            } else if let clipboardURL = appState.clipboardHTTPURL() {
+                urlText = clipboardURL.absoluteString
             }
             if !appState.pendingAddFilename.isEmpty {
                 filenameText = appState.pendingAddFilename
@@ -159,11 +187,23 @@ struct AddDownloadSheet: View {
             downloadKind = appState.pendingAddKind
             appState.pendingAddKind = .direct
             syncFilenameAndCategoryFromURL()
+            if let url = validatedURL, downloadKind == .direct {
+                downloadKind = DownloadKind.infer(from: url)
+            }
+            if let remembered = appState.settings.folder(for: selectedCategory) {
+                customDestinationDirectory = remembered
+                rememberFolderForCategory = true
+            }
             if validatedURL != nil {
                 triggerProbe()
             }
         }
         .onChange(of: urlText) { _, _ in
+            if let url = validatedURL {
+                downloadKind = DownloadKind.infer(from: url)
+            } else {
+                downloadKind = .direct
+            }
             syncFilenameAndCategoryFromURL()
             scheduleDebouncedProbe()
         }
@@ -182,9 +222,12 @@ struct AddDownloadSheet: View {
     }
 
     private var destinationPreviewURL: URL {
-        CategoryRouter.destinationDirectory(
+        if let customDestinationDirectory {
+            return customDestinationDirectory
+        }
+        return CategoryRouter.destinationDirectory(
             for: selectedCategory,
-            baseDirectory: customDestinationDirectory ?? appState.defaultDestinationDirectory,
+            baseDirectory: appState.defaultDestinationDirectory,
             routeByCategory: appState.routeDownloadsByCategory
         )
     }
@@ -316,17 +359,22 @@ struct AddDownloadSheet: View {
         appState.pendingAddKind = .direct
     }
 
-    private func startDownload() {
+    private func startDownload(startImmediately: Bool = true) {
         guard let url = validatedURL else { return }
         let targetURL = selectedHLSVariantURL ?? url
         let trimmedName = filenameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if rememberFolderForCategory {
+            appState.settings.setFolder(destinationPreviewURL, for: selectedCategory)
+        }
         appState.addDownload(
             url: targetURL,
             destinationDirectory: customDestinationDirectory,
             filename: trimmedName.isEmpty ? nil : trimmedName,
             categoryOverride: selectedCategory,
             requestHeaders: requestHeaders,
-            kind: downloadKind
+            kind: downloadKind,
+            startImmediately: startImmediately,
+            openProgressWindow: startImmediately && appState.settings.showProgressPopupForManualDownloads
         )
         clearPendingState()
         dismiss()

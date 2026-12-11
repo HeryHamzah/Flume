@@ -180,3 +180,28 @@ Format: `YYYY-MM-DD — Summary | Verification | Next`
 - Added `CrossOriginRedirectDelegate` and `HTTPProber.headersForResolvedURL(_:originalURL:resolvedURL:)` in `Rillport/Core/Network/HTTPProbe.swift` to strip `Cookie` and `Authorization` on cross-host redirects, expanded `HEAD` → `GET Range: bytes=0-0` fallback to `401`/`403`/`405`/`501`, and sanitized segment headers in `DownloadCoordinator.executeSegments`.
 - Added `DownloadEngineTests/crossOriginRedirectStripsSensitiveHeadersAndAvoids401()` and `DownloadEngineTests/head401WithCookieFallsBackToUnauthenticatedHead()` in `RillportTests/Core/DownloadEngineTests.swift`; `HTTPProber.probe` also retries `HEAD` without `Cookie`/`Authorization` on `401`/`403` before failing preview probes.
 - **Verification:** `bash scripts/init.sh` (Debug build + 57/57 `RillportTests` passing).
+
+## 2026-12-11 — F010: v1.0.1 Copywriting, UI/UX Refresh & IDM-Style Floating Popups
+- **Copywriting & UI/UX Refresh:** Replaced technical jargon (`Probing…`, `Assembling…`, `Range Support: Yes (206)`, `ETag`, `Probe warning`) with plain English across `DownloadModels` (`DownloadStatus.plainLabel`), `DownloadTableView` (with inline quick-action buttons), `MainWindowView` (with bottom status footer), `AddDownloadSheet` (with smart clipboard URL prefill, `Download Later`, and category folder memory), `MenuBarExtraView`, and `SettingsView` (`Speed & Queue`, `Web Video Engine`, popup toggles, and remembered category folder reset). Refreshed `DownloadInspectorView` with a file-icon header card, quick actions, unified `SegmentedProgressBar`, and collapsible `Verification & Technical Details`.
+- **IDM-Style Floating Popups (`FloatingWindowPresenter`):** Added standalone `NSWindow`-backed `DownloadFileInfoView` (opens over browser without forcing Main Window open; supports per-category remembered folders and `Download Later` paused enqueueing) and `DownloadProgressWindowView` (live `%` window title, `Status` / `Speed Limit` / `On Completion` tabs, and collapsible multi-connection progress details).
+- **Engine, Storage & Versioning:** Updated `DownloadCoordinator.enqueue(startImmediately: false)` to initialize as `.paused`, added per-category remembered folders & popup preferences to `SettingsStore`, and bumped `MARKETING_VERSION` to `1.0.1` in `Rillport.xcodeproj/project.pbxproj`.
+- **Verification:** `bash scripts/init.sh` (Debug build + 61/61 `RillportTests` passing, including `SettingsStoreTests/categoryFoldersAndPopupPreferences()`, `DownloadEngineTests/downloadLaterEnqueuesPausedAndDoesNotAutoStart()`, `FormattingAndStateTests/plainEnglishStatusLabelsAndCompletionActions()`, and `FormattingAndStateTests/handleBrowserHandoffUsesFloatingPromptWithoutOpeningAddSheet()`) and `graphify update .` rebuilt (`970 nodes, 2104 edges`). Note: `RillportUITests` was cancelled after hanging on UI Runner launch in background.
+
+## 2026-12-11 — Fix Progress Popup Cancel Behavior (`DownloadProgressWindowView`)
+- Fixed `Cancel` button in `Rillport/Features/Popups/DownloadProgressWindowView.swift` so it pauses an active/queued download (`appState.pause(id: item.id)`) and closes the popup instead of deleting the item from the download list.
+- **Verification:** `bash scripts/init.sh` (Debug build + 61/61 `RillportTests` passing).
+
+## 2026-12-11 — Context-Aware Copy Link, Download Again & Video Page Auto-Detection
+- Diagnosed HTML download bug when copying & re-pasting Instagram/Threads links from history: `AddDownloadSheet` defaulted `kind` to `.direct`, causing `DownloadCoordinator` to download the post's HTML webpage (~700 KB) instead of extracting video.
+- Added `DownloadKind.infer(from:)`, `DownloadItem.copyLinkLabel` (`"Copy Page Link"` vs `"Copy Download Link"`), and `DownloadItem.sourceLinkLabel` in `Rillport/Core/Models/DownloadModels.swift`, plus `HTTPProbeResult.isHTMLPage` warning in `Rillport/Core/Network/HTTPProbe.swift`.
+- Added `AppState.downloadAgain(_:)` and `AppState.openInBrowser(_:)` in `Rillport/App/AppState.swift`; wired context-aware labels, `"Download Again"`, `"Open Page in Browser"`, and video-page URL auto-detection across `DownloadTableView`, `DownloadInspectorView`, `AddDownloadSheet`, `DownloadFileInfoView`, `DownloadProgressWindowView`, and `MainWindowView`.
+- **Verification:** `bash scripts/init.sh` (Debug build + 62/62 `RillportTests` passing including `FormattingAndStateTests/downloadKindInferenceAndCopyLabels()`) and `graphify update .`.
+
+## 2026-12-11 — Fix ThreadsExtractor Comment-Video Leak (`ThreadsExtractor`)
+- Fixed `ThreadsExtractor.extractVideoURL(fromHTML:shortcode:)` in `Rillport/Core/Media/ThreadsExtractor.swift` to scope `"video_versions"` extraction strictly to the enclosing `{ ... }` JSON object around `"code":"<shortcode>"` (capturing `"video_versions"` before `"code"` and never leaking into reply/comment posts when the target post has `"video_versions":null`).
+- Added regression tests `extractsVideoVersionsAppearingBeforeShortcodeInRealThreadsOrder()` and `doesNotLeakIntoCommentVideoWhenTargetPostHasNullVideoVersions()` in `RillportTests/Core/ThreadsExtractorTests.swift`.
+- **Verification:** `bash scripts/init.sh` (Debug build + 64/64 `RillportTests` passing) and `graphify update .`.
+
+## 2026-12-11 — Release v1.0.1 Documentation, Changelog & DMG Packaging
+- Updated `docs/images/{app-main-window,app-add-download,extension-threads}.jpg`, `README.md`, `CHANGELOG.md`, and `scripts/package-dmg.sh` release notes with changes since `v1.0.0`.
+- **Verification:** `bash scripts/package-dmg.sh --release` (runs `RillportTests`, builds Universal `arm64 + x86_64` Release `Rillport-1.0.1.dmg`, and publishes GitHub Release `v1.0.1`).

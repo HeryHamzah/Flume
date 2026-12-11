@@ -60,4 +60,34 @@ struct SettingsStoreTests {
         #expect(downloadsURL.lastPathComponent == "Downloads")
         #expect(!downloadsURL.path(percentEncoded: false).contains("/Library/Containers/"))
     }
+
+    @Test("Persists per-category remembered folders and popup preferences")
+    func categoryFoldersAndPopupPreferences() {
+        let suiteName = "com.rillport.tests.categories.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SettingsStore(defaults: defaults)
+        #expect(store.showProgressPopupForBrowserDownloads == true)
+        #expect(store.showProgressPopupForManualDownloads == false)
+        #expect(store.autoCloseProgressPopupOnCompletion == false)
+        #expect(store.allCustomCategoryFolders().isEmpty)
+
+        let mediaFolder = URL(filePath: "/tmp/RillportMedia", directoryHint: .isDirectory)
+        store.setFolder(mediaFolder, for: .media)
+        store.showProgressPopupForBrowserDownloads = false
+        store.showProgressPopupForManualDownloads = true
+        store.autoCloseProgressPopupOnCompletion = true
+
+        let reloaded = SettingsStore(defaults: defaults)
+        #expect(reloaded.folder(for: .media)?.path(percentEncoded: false) == mediaFolder.path(percentEncoded: false))
+        #expect(reloaded.folder(for: .archives) == nil)
+        #expect(reloaded.allCustomCategoryFolders().count == 1)
+        #expect(reloaded.showProgressPopupForBrowserDownloads == false)
+        #expect(reloaded.showProgressPopupForManualDownloads == true)
+        #expect(reloaded.autoCloseProgressPopupOnCompletion == true)
+
+        reloaded.clearAllCategoryFolders()
+        #expect(reloaded.allCustomCategoryFolders().isEmpty)
+    }
 }

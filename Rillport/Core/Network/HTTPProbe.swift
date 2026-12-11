@@ -9,6 +9,25 @@ nonisolated struct HTTPProbeResult: Sendable, Equatable {
     let acceptsRanges: Bool
     let etag: String?
     let lastModified: String?
+    let isHTMLPage: Bool
+
+    init(
+        resolvedURL: URL,
+        filename: String,
+        contentLength: Int64?,
+        acceptsRanges: Bool,
+        etag: String?,
+        lastModified: String?,
+        isHTMLPage: Bool = false
+    ) {
+        self.resolvedURL = resolvedURL
+        self.filename = filename
+        self.contentLength = contentLength
+        self.acceptsRanges = acceptsRanges
+        self.etag = etag
+        self.lastModified = lastModified
+        self.isHTMLPage = isHTMLPage
+    }
 }
 
 nonisolated enum HTTPProbeError: Error, LocalizedError, Sendable, Equatable {
@@ -204,6 +223,8 @@ nonisolated struct HTTPProber: Sendable {
             .localizedCaseInsensitiveContains("bytes") ?? false
         let etag = http.value(forHTTPHeaderField: "ETag")
         let lastModified = http.value(forHTTPHeaderField: "Last-Modified")
+        let isHTML = (http.mimeType?.lowercased().contains("text/html") ?? false)
+            || (http.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("text/html") ?? false)
 
         RillportLog.network.debug(
             "Probed \(resolvedURL.lastPathComponent, privacy: .public): length=\(contentLength ?? -1), ranges=\(acceptRanges)"
@@ -215,7 +236,8 @@ nonisolated struct HTTPProber: Sendable {
             contentLength: contentLength,
             acceptsRanges: acceptRanges,
             etag: etag,
-            lastModified: lastModified
+            lastModified: lastModified,
+            isHTMLPage: isHTML
         )
     }
 

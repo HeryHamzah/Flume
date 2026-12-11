@@ -15,6 +15,10 @@ final class SettingsStore {
         static let browserIntegrationEnabled = "rillport.browserIntegrationEnabled"
         static let browserIPCPort = "rillport.browserIPCPort"
         static let autoStartBrowserDownloads = "rillport.autoStartBrowserDownloads"
+        static let categoryFolders = "rillport.categoryFolders"
+        static let showProgressPopupForBrowserDownloads = "rillport.showProgressPopupForBrowserDownloads"
+        static let showProgressPopupForManualDownloads = "rillport.showProgressPopupForManualDownloads"
+        static let autoCloseProgressPopupOnCompletion = "rillport.autoCloseProgressPopupOnCompletion"
     }
 
     private let defaults: UserDefaults
@@ -30,7 +34,10 @@ final class SettingsStore {
             Keys.notifyOnCompletion: true,
             Keys.browserIntegrationEnabled: true,
             Keys.browserIPCPort: Int(LocalIPCServer.defaultPort),
-            Keys.autoStartBrowserDownloads: false
+            Keys.autoStartBrowserDownloads: false,
+            Keys.showProgressPopupForBrowserDownloads: true,
+            Keys.showProgressPopupForManualDownloads: false,
+            Keys.autoCloseProgressPopupOnCompletion: false
         ])
     }
 
@@ -79,6 +86,62 @@ final class SettingsStore {
     var autoStartBrowserDownloads: Bool {
         get { defaults.bool(forKey: Keys.autoStartBrowserDownloads) }
         set { defaults.set(newValue, forKey: Keys.autoStartBrowserDownloads) }
+    }
+
+    var showProgressPopupForBrowserDownloads: Bool {
+        get { defaults.bool(forKey: Keys.showProgressPopupForBrowserDownloads) }
+        set { defaults.set(newValue, forKey: Keys.showProgressPopupForBrowserDownloads) }
+    }
+
+    var showProgressPopupForManualDownloads: Bool {
+        get { defaults.bool(forKey: Keys.showProgressPopupForManualDownloads) }
+        set { defaults.set(newValue, forKey: Keys.showProgressPopupForManualDownloads) }
+    }
+
+    var autoCloseProgressPopupOnCompletion: Bool {
+        get { defaults.bool(forKey: Keys.autoCloseProgressPopupOnCompletion) }
+        set { defaults.set(newValue, forKey: Keys.autoCloseProgressPopupOnCompletion) }
+    }
+
+    /// Returns a user-remembered destination folder for `category`, if one was saved.
+    func folder(for category: DownloadCategory) -> URL? {
+        guard let map = defaults.dictionary(forKey: Keys.categoryFolders) as? [String: String],
+              let path = map[category.rawValue],
+              !path.isEmpty
+        else {
+            return nil
+        }
+        return URL(filePath: path, directoryHint: .isDirectory)
+    }
+
+    /// Saves or clears a remembered destination folder for `category`.
+    func setFolder(_ url: URL?, for category: DownloadCategory) {
+        var map = (defaults.dictionary(forKey: Keys.categoryFolders) as? [String: String]) ?? [:]
+        if let url {
+            map[category.rawValue] = url.path(percentEncoded: false)
+        } else {
+            map.removeValue(forKey: category.rawValue)
+        }
+        defaults.set(map, forKey: Keys.categoryFolders)
+    }
+
+    /// Returns all categories that currently have a custom remembered folder.
+    func allCustomCategoryFolders() -> [DownloadCategory: URL] {
+        guard let map = defaults.dictionary(forKey: Keys.categoryFolders) as? [String: String] else {
+            return [:]
+        }
+        var result: [DownloadCategory: URL] = [:]
+        for category in DownloadCategory.allCases {
+            if let path = map[category.rawValue], !path.isEmpty {
+                result[category] = URL(filePath: path, directoryHint: .isDirectory)
+            }
+        }
+        return result
+    }
+
+    /// Clears all per-category remembered folders.
+    func clearAllCategoryFolders() {
+        defaults.removeObject(forKey: Keys.categoryFolders)
     }
 
     /// Resolves the user's actual MacBook `~/Downloads` folder even when running inside App Sandbox.

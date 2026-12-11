@@ -31,6 +31,62 @@ nonisolated enum DownloadStatus: Sendable, Codable, Equatable, Hashable {
             return false
         }
     }
+
+    /// Plain-English status label shown across the table, inspector, and progress popups.
+    var plainLabel: String {
+        switch self {
+        case .queued: return "Waiting"
+        case .probing: return "Checking file…"
+        case .downloading: return "Downloading"
+        case .paused: return "Paused"
+        case .assembling: return "Finalizing…"
+        case .completed: return "Completed"
+        case .failed: return "Failed"
+        }
+    }
+}
+
+/// Post-completion action configurable per download in the floating Progress window.
+nonisolated enum CompletionAction: String, Sendable, Codable, CaseIterable, Identifiable, Hashable {
+    case doNothing
+    case showInFinder
+    case openFile
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .doNothing: return "Do nothing"
+        case .showInFinder: return "Show in Finder"
+        case .openFile: return "Open file"
+        }
+    }
+}
+
+/// Pending download confirmation payload presented in the floating "Download File Info" window.
+nonisolated struct DownloadPromptRequest: Identifiable, Sendable, Equatable {
+    let id: UUID
+    let url: URL
+    let filename: String?
+    let headers: [String: String]
+    let sourcePageURL: URL?
+    let kind: DownloadKind
+
+    init(
+        id: UUID = UUID(),
+        url: URL,
+        filename: String? = nil,
+        headers: [String: String] = [:],
+        sourcePageURL: URL? = nil,
+        kind: DownloadKind = .direct
+    ) {
+        self.id = id
+        self.url = url
+        self.filename = filename
+        self.headers = headers
+        self.sourcePageURL = sourcePageURL
+        self.kind = kind
+    }
 }
 
 /// Destination routing category inferred from file extension.
@@ -91,6 +147,34 @@ nonisolated struct SegmentState: Sendable, Codable, Equatable, Identifiable, Has
 nonisolated enum DownloadKind: String, Sendable, Codable, Equatable, Hashable {
     case direct
     case page
+
+    private static let directFileExtensions: Set<String> = [
+        "mp4", "mov", "mkv", "avi", "webm", "m3u8", "ts", "m4s",
+        "mp3", "m4a", "flac", "wav", "aac", "png", "jpg", "jpeg",
+        "webp", "gif", "zip", "tar", "gz", "tgz", "bz2", "xz", "7z",
+        "rar", "dmg", "iso", "img", "pkg", "pdf", "txt", "json"
+    ]
+
+    private static let videoPageHosts: [String] = [
+        "youtube.com", "youtu.be", "instagram.com", "threads.com", "threads.net",
+        "tiktok.com", "x.com", "twitter.com", "vimeo.com", "twitch.tv",
+        "reddit.com", "facebook.com", "fb.watch", "dailymotion.com", "bilibili.com"
+    ]
+
+    /// Infers `.page` for known social/video post URLs so pasted links extract video instead of saving HTML.
+    static func infer(from url: URL) -> DownloadKind {
+        let ext = url.pathExtension.lowercased()
+        if !ext.isEmpty && directFileExtensions.contains(ext) {
+            return .direct
+        }
+        guard let host = url.host?.lowercased() else { return .direct }
+        for known in videoPageHosts {
+            if host == known || host.hasSuffix(".\(known)") {
+                return .page
+            }
+        }
+        return .direct
+    }
 }
 
 /// Cross-actor value model representing a single download and its segments.
@@ -189,6 +273,16 @@ nonisolated struct DownloadItem: Sendable, Codable, Equatable, Identifiable, Has
 
     var isHLSPlaylist: Bool {
         url.pathExtension.lowercased() == "m3u8"
+    }
+
+    /// Context-aware copy action title distinguishing direct file URLs from web video page URLs.
+    var copyLinkLabel: String {
+        kind == .page ? "Copy Page Link" : "Copy Download Link"
+    }
+
+    /// Context-aware field label for the item's source URL in Inspector and popups.
+    var sourceLinkLabel: String {
+        kind == .page ? "Video Page" : "Download Link"
     }
 
     /// Strips sensitive auth headers (`Cookie`, `Authorization`) once a download completes so

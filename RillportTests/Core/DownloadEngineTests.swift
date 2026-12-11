@@ -429,4 +429,45 @@ struct DownloadEngineTests {
         #expect(preview.filename == "public.dmg")
         #expect(preview.contentLength == Int64(payload.count))
     }
+
+    @Test("Download Later enqueues item as paused and does not auto-start when another finishes")
+    func downloadLaterEnqueuesPausedAndDoesNotAutoStart() async throws {
+        let server = MockHTTPServer()
+        let baseURL = try await server.start()
+        defer { Task { await server.stop() } }
+
+        let payload = MockPayload.deterministic(size: 16 * 1024, seed: 7)
+        await server.register(path: "/first.bin", route: MockRoute(data: payload, supportsRanges: true))
+        await server.register(path: "/later.bin", route: MockRoute(data: payload, supportsRanges: true))
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appending(path: "rillport-later-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let coordinator = DownloadCoordinator(
+            resumeStore: ResumeStore(stagingRoot: tempDir.appending(path: "staging")),
+            defaultConnections: 2,
+            maxConcurrentDownloads: 2
+        )
+
+        let laterID = await coordinator.enqueue(
+            url: baseURL.appending(path: "later.bin"),
+            destinationDirectory: tempDir,
+            filename: "later.bin",
+            startImmediately: false
+        )
+        let firstID = await coordinator.enqueue(
+            url: baseURL.appending(path: "first.bin"),
+            destinationDirectory: tempDir,
+            filename: "first.bin",
+            startImmediately: true
+        )
+
+        let first = try await coordinator.waitForCompletion(id: firstID)
+        let later = await coordinator.item(for: laterID)
+        #expect(first.status == .completed)
+        #expect(later?.status == .paused)
+        #expect(later?.downloadedBytes == 0)
+    }
 }

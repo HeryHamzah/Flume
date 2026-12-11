@@ -73,9 +73,13 @@ struct DownloadTableView: View {
                     .width(min: 64, ideal: 80)
 
                     TableColumn("Status", value: \.statusLabel) { item in
-                        StatusLabelView(status: item.status)
+                        HStack(spacing: 6) {
+                            StatusLabelView(status: item.status)
+                            Spacer(minLength: 4)
+                            inlineRowAction(for: item)
+                        }
                     }
-                    .width(min: 95, ideal: 115)
+                    .width(min: 115, ideal: 135)
                 }
                 .contextMenu(forSelectionType: UUID.self) { ids in
                     contextMenu(for: ids)
@@ -97,9 +101,9 @@ struct DownloadTableView: View {
     private var emptyState: some View {
         if appState.searchText.isEmpty {
             ContentUnavailableView {
-                Label("No Downloads", systemImage: "arrow.down.circle")
+                Label("No Downloads Yet", systemImage: "arrow.down.circle")
             } description: {
-                Text("Press ⌘N or click Add URL to start a multi-segment download.")
+                Text("Press ⌘N to paste a link, drop a URL here, or download from your browser.")
             } actions: {
                 Button("Add URL") {
                     appState.isAddSheetPresented = true
@@ -108,6 +112,38 @@ struct DownloadTableView: View {
             }
         } else {
             ContentUnavailableView.search(text: appState.searchText)
+        }
+    }
+
+    @ViewBuilder
+    private func inlineRowAction(for item: DownloadItem) -> some View {
+        if item.status.isPausable {
+            Button {
+                appState.requestPause(ids: [item.id])
+            } label: {
+                Image(systemName: "pause.circle")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Pause")
+        } else if item.status.isResumable {
+            Button {
+                appState.resume(id: item.id)
+            } label: {
+                Image(systemName: item.status == .paused ? "play.circle" : "arrow.clockwise.circle")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .help(item.status == .paused ? "Resume" : "Retry")
+        } else if item.status == .completed {
+            Button {
+                appState.revealInFinder(item)
+            } label: {
+                Image(systemName: "folder")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Show in Finder")
         }
     }
 
@@ -129,11 +165,26 @@ struct DownloadTableView: View {
         }
         if let first = targets.first {
             if first.status == .completed {
-                Button("Reveal in Finder") {
+                Button("Open File") {
+                    appState.openDownloadedFile(first)
+                }
+                Button("Show in Finder") {
                     appState.revealInFinder(first)
                 }
+                Button("Download Again") {
+                    appState.downloadAgain(first)
+                }
+            } else {
+                Button("Show Progress Window") {
+                    appState.openProgressWindow(for: first.id)
+                }
             }
-            Button("Copy URL") {
+            if first.kind == .page {
+                Button("Open Page in Browser") {
+                    appState.openInBrowser(first)
+                }
+            }
+            Button(first.copyLinkLabel) {
                 appState.copyURL(for: first)
             }
         }
@@ -169,15 +220,7 @@ private struct StatusLabelView: View {
     }
 
     private var label: String {
-        switch status {
-        case .queued: return "Queued"
-        case .probing: return "Probing…"
-        case .downloading: return "Downloading"
-        case .paused: return "Paused"
-        case .assembling: return "Assembling…"
-        case .completed: return "Completed"
-        case .failed: return "Failed"
-        }
+        status.plainLabel
     }
 
     private var color: Color {
